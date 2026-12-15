@@ -185,6 +185,7 @@ uniform vec3 uPalC;
 uniform vec3 uPalD;
 uniform float uPulse;
 uniform float uQuality;       // 0.6 (Eco) .. 1.0 (Ultra)
+uniform float uEnvFlag;
 uniform vec4 uClearBursts[4];
 uniform vec4 uAudio;          // x=bass, y=mid, z=treble, w=overall
 uniform vec4 uAudioBands[4];  // 16 spectrum bands packed into 4 vec4s
@@ -611,6 +612,7 @@ uniform vec4 uParamsB;
 uniform vec4 uMouseWorld; // xyz = attractor pos, w = strength (+attract / -repulse)
 uniform float uPulse;
 uniform float uQuality;       // 0.6 (Eco) .. 1.0 (Ultra)
+uniform float uEnvFlag;
 uniform vec4 uClearBursts[4]; // x=worldY, y=age, z=intensity, w=hue
 uniform vec4 uAudio;          // x=bass, y=mid, z=treble, w=overall
 uniform vec4 uAudioBands[4];  // 16 spectrum bands packed into 4 vec4s
@@ -1199,9 +1201,16 @@ void main() {
                                       vec3(1.00, 0.16, 0.65), vec3(0.00, 0.95, 1.00));
             palCol = mix(nebCol, palCol, 0.35);
         }
+    } else if (uTheme == 17) {
+        vec3 seaCol = evalPalette(p.colorSeed.z * 0.65 + worldPos.y * 0.04 + uTime * 0.04,
+                                  vec3(0.00, 0.98, 1.00), vec3(0.08, 0.48, 1.00),
+                                  vec3(0.12, 1.00, 0.68), vec3(0.82, 0.14, 1.00));
+        palCol = mix(seaCol, palCol, 0.25);
+    } else if (uTheme == 18) {
+        palCol = evalPalette(angHue * 1.2 + length(worldPos) * 0.04 + uTime * 0.08, uPalA, uPalB, uPalC, uPalD);
     }
     vColor = palCol * (0.78 + 0.68 * p.colorSeed.y);
-    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15) ? smoothstep(0.32, 1.1, p.colorSeed.y) : 1.0);
+    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15) ? smoothstep(0.32, 1.1, p.colorSeed.y) : ((uTheme == 17) ? 0.65 : ((uTheme == 18) ? 0.36 : 1.0)));
     vAlpha = clamp(0.085 + 0.075 * distFactor, 0.05, 0.23) * themeFade;
 }
 )GLSL";

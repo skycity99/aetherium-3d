@@ -9,11 +9,14 @@
 #include "dx11_hud.h"
 #include "dx11_gen/vs_fullscreen.h"
 #include "dx11_gen/ps_env.h"
+#include "dx11_gen/ps_kaleidoscope.h"
 #include "dx11_gen/cs_particle.h"
 #include "dx11_gen/vs_particle.h"
 #include "dx11_gen/ps_particle.h"
 #include "dx11_gen/vs_cube.h"
 #include "dx11_gen/ps_cube.h"
+#include "dx11_gen/vs_aquarium.h"
+#include "dx11_gen/ps_aquarium.h"
 #include "dx11_gen/ps_trail_decay.h"
 #include "dx11_gen/ps_bright.h"
 #include "dx11_gen/ps_blur.h"
@@ -57,7 +60,7 @@ struct alignas(16) EnvCBData {
     float uCamUp[3];     float uTransition;
     float uPalA[3];      float uPulse;
     float uPalB[3];      float uQuality;
-    float uPalC[3];      float _pad0;
+    float uPalC[3];      float uEnvFlag;
     float uPalD[3];      float _pad1;
     float uResolution[2]; float _pad2[2];
 };
@@ -154,11 +157,14 @@ struct GfxImpl {
 
     ID3D11VertexShader* vsFullscreen = nullptr;
     ID3D11PixelShader* psEnv = nullptr;
+    ID3D11PixelShader* psKaleidoscope = nullptr;
     ID3D11ComputeShader* csParticle = nullptr;
     ID3D11VertexShader* vsParticle = nullptr;
     ID3D11PixelShader* psParticle = nullptr;
     ID3D11VertexShader* vsCube = nullptr;
     ID3D11PixelShader* psCube = nullptr;
+    ID3D11VertexShader* vsAquarium = nullptr;
+    ID3D11PixelShader* psAquarium = nullptr;
     ID3D11PixelShader* psTrailDecay = nullptr;
     ID3D11PixelShader* psBright = nullptr;
     ID3D11PixelShader* psBlur = nullptr;
@@ -176,6 +182,8 @@ struct GfxImpl {
 
     ID3D11Buffer* cubeBuf = nullptr;
     ID3D11ShaderResourceView* cubeSrv = nullptr;
+    ID3D11Buffer* aquariumBuf = nullptr;
+    ID3D11ShaderResourceView* aquariumSrv = nullptr;
 
     ID3D11SamplerState* linearClampSamp = nullptr;
     ID3D11RasterizerState* rsCullNone = nullptr;
@@ -185,6 +193,7 @@ struct GfxImpl {
     ID3D11BlendState* bsOpaque = nullptr;
     ID3D11BlendState* bsAdditive = nullptr;
     ID3D11BlendState* bsAlphaAdd = nullptr;
+    ID3D11BlendState* bsAlphaBlend = nullptr;
 
     DXRenderTarget rtScene;
     ID3D11Texture2D* depthTex = nullptr;
@@ -356,11 +365,14 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
     // Create precompiled SM 5.0 shaders (zero runtime D3DCompile latency)
     if (FAILED(mGfx->device->CreateVertexShader(g_vsFullscreen, sizeof(g_vsFullscreen), nullptr, &mGfx->vsFullscreen)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psEnv, sizeof(g_psEnv), nullptr, &mGfx->psEnv)) ||
+        FAILED(mGfx->device->CreatePixelShader(g_psKaleidoscope, sizeof(g_psKaleidoscope), nullptr, &mGfx->psKaleidoscope)) ||
         FAILED(mGfx->device->CreateComputeShader(g_csParticle, sizeof(g_csParticle), nullptr, &mGfx->csParticle)) ||
         FAILED(mGfx->device->CreateVertexShader(g_vsParticle, sizeof(g_vsParticle), nullptr, &mGfx->vsParticle)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psParticle, sizeof(g_psParticle), nullptr, &mGfx->psParticle)) ||
         FAILED(mGfx->device->CreateVertexShader(g_vsCube, sizeof(g_vsCube), nullptr, &mGfx->vsCube)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psCube, sizeof(g_psCube), nullptr, &mGfx->psCube)) ||
+        FAILED(mGfx->device->CreateVertexShader(g_vsAquarium, sizeof(g_vsAquarium), nullptr, &mGfx->vsAquarium)) ||
+        FAILED(mGfx->device->CreatePixelShader(g_psAquarium, sizeof(g_psAquarium), nullptr, &mGfx->psAquarium)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psTrailDecay, sizeof(g_psTrailDecay), nullptr, &mGfx->psTrailDecay)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psBright, sizeof(g_psBright), nullptr, &mGfx->psBright)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psBlur, sizeof(g_psBlur), nullptr, &mGfx->psBlur)) ||
@@ -442,6 +454,16 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
         return false;
     }
 
+    D3D11_BUFFER_DESC aqDesc = cDesc;
+    aqDesc.ByteWidth = static_cast<UINT>(AquariumScene::kMaxEntities * sizeof(AquariumEntity));
+    aqDesc.StructureByteStride = sizeof(AquariumEntity);
+    if (FAILED(mGfx->device->CreateBuffer(&aqDesc, nullptr, &mGfx->aquariumBuf)) ||
+        FAILED(mGfx->device->CreateShaderResourceView(mGfx->aquariumBuf, nullptr, &mGfx->aquariumSrv))) {
+        outError = "Failed to allocate DX11 Aquarium StructuredBuffer.";
+        Shutdown();
+        return false;
+    }
+
     D3D11_SAMPLER_DESC sd{};
     sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
     sd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -488,6 +510,12 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
     bsd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
     mGfx->device->CreateBlendState(&bsd, &mGfx->bsAlphaAdd);
 
+    bsd.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    bsd.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    bsd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    bsd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
+    mGfx->device->CreateBlendState(&bsd, &mGfx->bsAlphaBlend);
+
     if (!mGfx->CreateOffscreen(mRenderW, mRenderH)) {
         outError = "Failed to allocate DX11 HDR render targets.";
         Shutdown();
@@ -501,6 +529,7 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
 
     mTetris.Init(mSeed);
     mSnake.Init(mSeed + 77u);
+    mAquarium.Init(mSeed + 177u);
     mAudio.Init(enableLiveAudio);
     MutateParameters();
     SetVSync(mVSync);
@@ -515,6 +544,7 @@ void EffectsEngine::Shutdown() {
     mGfx->DestroyOffscreen();
     SafeRelease(mGfx->backBufferRtv);
 
+    SafeRelease(mGfx->bsAlphaBlend);
     SafeRelease(mGfx->bsAlphaAdd);
     SafeRelease(mGfx->bsAdditive);
     SafeRelease(mGfx->bsOpaque);
@@ -524,6 +554,8 @@ void EffectsEngine::Shutdown() {
     SafeRelease(mGfx->rsCullNone);
     SafeRelease(mGfx->linearClampSamp);
 
+    SafeRelease(mGfx->aquariumSrv);
+    SafeRelease(mGfx->aquariumBuf);
     SafeRelease(mGfx->cubeSrv);
     SafeRelease(mGfx->cubeBuf);
     SafeRelease(mGfx->particleUav);
@@ -540,11 +572,14 @@ void EffectsEngine::Shutdown() {
     SafeRelease(mGfx->psBlur);
     SafeRelease(mGfx->psBright);
     SafeRelease(mGfx->psTrailDecay);
+    SafeRelease(mGfx->psAquarium);
+    SafeRelease(mGfx->vsAquarium);
     SafeRelease(mGfx->psCube);
     SafeRelease(mGfx->vsCube);
     SafeRelease(mGfx->psParticle);
     SafeRelease(mGfx->vsParticle);
     SafeRelease(mGfx->csParticle);
+    SafeRelease(mGfx->psKaleidoscope);
     SafeRelease(mGfx->psEnv);
     SafeRelease(mGfx->vsFullscreen);
 
@@ -629,20 +664,6 @@ void EffectsEngine::Update(float dt) {
         }
     }
 
-    math3d::Vec3 palA, palB, palC, palD;
-    GetBlendedPalette(palA, palB, palC, palD);
-    if (mTheme == 8 || (mPrevTheme == 8 && mThemeTransition < 1.0f)) {
-        mTetris.Update(safeDt, mTime, palA, palB, palC, palD);
-    }
-    if (mTheme == 15 || (mPrevTheme == 15 && mThemeTransition < 1.0f)) {
-        mSnake.Update(safeDt, mTime, palA, palB, palC, palD);
-    }
-    mLastAudio = mAudio.GetFrame(mTime, true);
-
-    math3d::Vec4 bursts[TetrisScene::kMaxClearBursts];
-    if (mTheme == 15) mSnake.GetClearBursts(bursts);
-    else mTetris.GetClearBursts(bursts);
-
     math3d::Vec3 camPos, camFwd, camRight, camUp;
     math3d::Mat4 viewProj;
     ComputeCamera(camPos, camFwd, camRight, camUp, viewProj, true);
@@ -651,7 +672,7 @@ void EffectsEngine::Update(float dt) {
         float aspect = static_cast<float>(mWidth) / static_cast<float>(std::max(mHeight, 1));
         math3d::Vec3 rayDir = math3d::normalize(
             camFwd + camRight * (mMouseNormX * aspect * 0.72f) + camUp * (mMouseNormY * 0.72f));
-        float planeDist = (mTheme == 0) ? 10.0f : mCamDist * 0.85f;
+        float planeDist = (mTheme == 0) ? 10.0f : ((mTheme == 17) ? 20.5f : mCamDist * 0.85f);
         math3d::Vec3 worldPt = camPos + rayDir * planeDist;
         if (mTheme == 0) {
             float camZ = mTime * (9.5f + 3.0f * mParamsA.w);
@@ -668,6 +689,28 @@ void EffectsEngine::Update(float dt) {
     } else {
         mMouseWorld.w = 0.0f;
     }
+
+    math3d::Vec3 palA, palB, palC, palD;
+    GetBlendedPalette(palA, palB, palC, palD);
+    if (mTheme == 8 || (mPrevTheme == 8 && mThemeTransition < 1.0f)) {
+        mTetris.Update(safeDt, mTime, palA, palB, palC, palD);
+    }
+    if (mTheme == 15 || (mPrevTheme == 15 && mThemeTransition < 1.0f)) {
+        mSnake.Update(safeDt, mTime, palA, palB, palC, palD);
+    }
+    if (mTheme == 17 || (mPrevTheme == 17 && mThemeTransition < 1.0f)) {
+        mAquarium.Update(safeDt, mTime, palA, palB, palC, palD, mMouseWorld);
+    }
+    if (mTheme == 18 || (mPrevTheme == 18 && mThemeTransition < 1.0f)) {
+        UpdateKaleidoscope(safeDt);
+    }
+    mLastAudio = mAudio.GetFrame(mTime, true);
+
+    math3d::Vec4 bursts[TetrisScene::kMaxClearBursts];
+    if (mTheme == 15) mSnake.GetClearBursts(bursts);
+    else if (mTheme == 17) mAquarium.GetBiteBursts(bursts);
+    else if (mTheme == 18 || (mPrevTheme == 18 && mThemeTransition < 1.0f && mTheme != 8)) FillKaleidoscopeBursts(bursts);
+    else mTetris.GetClearBursts(bursts);
 
     ComputeCBData cb{};
     cb.uParamsA[0] = mParamsA.x; cb.uParamsA[1] = mParamsA.y; cb.uParamsA[2] = mParamsA.z; cb.uParamsA[3] = mParamsA.w;
@@ -735,15 +778,17 @@ void EffectsEngine::Render() {
     ctx->RSSetViewports(1, &vpScene);
 
     math3d::Vec4 bursts[TetrisScene::kMaxClearBursts];
-    if (mTheme == 15) mSnake.GetClearBursts(bursts);
-    else mTetris.GetClearBursts(bursts);
+    auto fillBurstsForTheme = [&](int themeId) {
+        if (themeId == 15) mSnake.GetClearBursts(bursts);
+        else if (themeId == 17) mAquarium.GetBiteBursts(bursts);
+        else if (themeId == 18) FillKaleidoscopeBursts(bursts);
+        else mTetris.GetClearBursts(bursts);
+    };
 
     EnvCBData envCb{};
     envCb.uParamsA[0] = mParamsA.x; envCb.uParamsA[1] = mParamsA.y; envCb.uParamsA[2] = mParamsA.z; envCb.uParamsA[3] = mParamsA.w;
     envCb.uParamsB[0] = mParamsB.x; envCb.uParamsB[1] = mParamsB.y; envCb.uParamsB[2] = mParamsB.z; envCb.uParamsB[3] = mParamsB.w;
     for (int i = 0; i < 4; ++i) {
-        envCb.uClearBursts[i][0] = bursts[i].x; envCb.uClearBursts[i][1] = bursts[i].y;
-        envCb.uClearBursts[i][2] = bursts[i].z; envCb.uClearBursts[i][3] = bursts[i].w;
         envCb.uAudioBands[i][0] = mLastAudio.bands[i * 4 + 0];
         envCb.uAudioBands[i][1] = mLastAudio.bands[i * 4 + 1];
         envCb.uAudioBands[i][2] = mLastAudio.bands[i * 4 + 2];
@@ -752,22 +797,61 @@ void EffectsEngine::Render() {
     envCb.uAudio[0] = mLastAudio.bass; envCb.uAudio[1] = mLastAudio.mid;
     envCb.uAudio[2] = mLastAudio.treble; envCb.uAudio[3] = mLastAudio.overall;
     envCb.uCamPos[0] = camPos.x; envCb.uCamPos[1] = camPos.y; envCb.uCamPos[2] = camPos.z; envCb.uTime = mTime;
-    envCb.uCamForward[0] = camFwd.x; envCb.uCamForward[1] = camFwd.y; envCb.uCamForward[2] = camFwd.z; envCb.uTheme = mTheme;
-    envCb.uCamRight[0] = camRight.x; envCb.uCamRight[1] = camRight.y; envCb.uCamRight[2] = camRight.z; envCb.uPrevTheme = mPrevTheme;
-    envCb.uCamUp[0] = camUp.x; envCb.uCamUp[1] = camUp.y; envCb.uCamUp[2] = camUp.z; envCb.uTransition = mThemeTransition;
+    envCb.uCamForward[0] = camFwd.x; envCb.uCamForward[1] = camFwd.y; envCb.uCamForward[2] = camFwd.z;
+    envCb.uCamRight[0] = camRight.x; envCb.uCamRight[1] = camRight.y; envCb.uCamRight[2] = camRight.z;
+    envCb.uCamUp[0] = camUp.x; envCb.uCamUp[1] = camUp.y; envCb.uCamUp[2] = camUp.z;
     envCb.uPalA[0] = palA.x; envCb.uPalA[1] = palA.y; envCb.uPalA[2] = palA.z;
     envCb.uPulse = pulse + (mAudio.IsEnabled() ? mLastAudio.bass * 0.45f : 0.0f);
     envCb.uPalB[0] = palB.x; envCb.uPalB[1] = palB.y; envCb.uPalB[2] = palB.z; envCb.uQuality = GetQualityFactor();
-    envCb.uPalC[0] = palC.x; envCb.uPalC[1] = palC.y; envCb.uPalC[2] = palC.z;
+    envCb.uPalC[0] = palC.x; envCb.uPalC[1] = palC.y; envCb.uPalC[2] = palC.z; envCb.uEnvFlag = mAquarium.IsNightMode() ? 1.0f : 0.0f;
     envCb.uPalD[0] = palD.x; envCb.uPalD[1] = palD.y; envCb.uPalD[2] = palD.z;
     envCb.uResolution[0] = static_cast<float>(mGfx->rtScene.w);
     envCb.uResolution[1] = static_cast<float>(mGfx->rtScene.h);
-    UpdateConstantBuffer(ctx, mGfx->cbEnv, envCb);
+
+    auto applyBursts = [&]() {
+        for (int i = 0; i < 4; ++i) {
+            envCb.uClearBursts[i][0] = bursts[i].x; envCb.uClearBursts[i][1] = bursts[i].y;
+            envCb.uClearBursts[i][2] = bursts[i].z; envCb.uClearBursts[i][3] = bursts[i].w;
+        }
+    };
 
     ctx->VSSetShader(mGfx->vsFullscreen, nullptr, 0);
-    ctx->PSSetShader(mGfx->psEnv, nullptr, 0);
     ctx->PSSetConstantBuffers(0, 1, &mGfx->cbEnv);
-    ctx->Draw(3, 0);
+
+    bool kalActive = (mTheme == 18);
+    bool kalFading = (mThemeTransition < 0.999f && mPrevTheme != mTheme && (mTheme == 18 || mPrevTheme == 18));
+    if (kalActive && !kalFading) {
+        FillKaleidoscopeBursts(bursts);
+        applyBursts();
+        envCb.uTheme = mTheme; envCb.uPrevTheme = mPrevTheme; envCb.uTransition = mThemeTransition;
+        UpdateConstantBuffer(ctx, mGfx->cbEnv, envCb);
+        ctx->PSSetShader(mGfx->psKaleidoscope, nullptr, 0);
+        ctx->Draw(3, 0);
+    } else if (kalFading) {
+        int otherTheme = (mTheme == 18) ? mPrevTheme : mTheme;
+        fillBurstsForTheme(otherTheme);
+        applyBursts();
+        envCb.uTheme = otherTheme; envCb.uPrevTheme = otherTheme; envCb.uTransition = 1.0f;
+        UpdateConstantBuffer(ctx, mGfx->cbEnv, envCb);
+        ctx->PSSetShader(mGfx->psEnv, nullptr, 0);
+        ctx->Draw(3, 0);
+
+        FillKaleidoscopeBursts(bursts);
+        applyBursts();
+        envCb.uTheme = mTheme; envCb.uPrevTheme = mPrevTheme; envCb.uTransition = mThemeTransition;
+        UpdateConstantBuffer(ctx, mGfx->cbEnv, envCb);
+        ctx->OMSetBlendState(mGfx->bsAlphaBlend, blendZero, 0xffffffff);
+        ctx->PSSetShader(mGfx->psKaleidoscope, nullptr, 0);
+        ctx->Draw(3, 0);
+        ctx->OMSetBlendState(mGfx->bsOpaque, blendZero, 0xffffffff);
+    } else {
+        fillBurstsForTheme(mTheme);
+        applyBursts();
+        envCb.uTheme = mTheme; envCb.uPrevTheme = mPrevTheme; envCb.uTransition = mThemeTransition;
+        UpdateConstantBuffer(ctx, mGfx->cbEnv, envCb);
+        ctx->PSSetShader(mGfx->psEnv, nullptr, 0);
+        ctx->Draw(3, 0);
+    }
 
     // 1.5 Hyper Tetris AI (Theme 8) & 3D AI Snake Battle (Theme 15) Cubes
     bool drawTetris = (mTheme == 8 || (mPrevTheme == 8 && mThemeTransition < 1.0f));
@@ -816,6 +900,56 @@ void EffectsEngine::Render() {
         ctx->VSSetShaderResources(0, 4, nullSrvs);
     }
 
+    // 1.6 Cyber Neon Aquarium (Theme 18) 3D Marine Creatures
+    bool drawAquarium = (mTheme == 17 || (mPrevTheme == 17 && mThemeTransition < 1.0f));
+    if (drawAquarium) {
+        if (!(drawTetris || drawSnake)) {
+            ctx->ClearDepthStencilView(mGfx->depthDsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
+        }
+        ctx->OMSetRenderTargets(1, &mGfx->rtScene.rtv, mGfx->depthDsv);
+
+        CubeCBData aqCb{};
+        std::memcpy(aqCb.uViewProj, viewProj.m, sizeof(aqCb.uViewProj));
+        aqCb.uCamPos[0] = camPos.x; aqCb.uCamPos[1] = camPos.y; aqCb.uCamPos[2] = camPos.z;
+        aqCb.uTime = mTime;
+        UpdateConstantBuffer(ctx, mGfx->cbCube, aqCb);
+
+        ctx->VSSetShader(mGfx->vsAquarium, nullptr, 0);
+        ctx->VSSetConstantBuffers(0, 1, &mGfx->cbCube);
+        ctx->VSSetShaderResources(0, 1, &mGfx->aquariumSrv);
+        ctx->PSSetShader(mGfx->psAquarium, nullptr, 0);
+        ctx->PSSetConstantBuffers(0, 1, &mGfx->cbCube);
+
+        const auto& opaqueAq = mAquarium.GetOpaqueEntities();
+        if (!opaqueAq.empty()) {
+            size_t count = std::min<size_t>(opaqueAq.size(), AquariumScene::kMaxEntities);
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (SUCCEEDED(ctx->Map(mGfx->aquariumBuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+                std::memcpy(mapped.pData, opaqueAq.data(), count * sizeof(AquariumEntity));
+                ctx->Unmap(mGfx->aquariumBuf, 0);
+            }
+            ctx->OMSetDepthStencilState(mGfx->dsLessWrite, 0);
+            ctx->OMSetBlendState(mGfx->bsOpaque, blendZero, 0xffffffff);
+            ctx->Draw(static_cast<UINT>(count * 108u), 0);
+        }
+
+        const auto& addAq = mAquarium.GetAdditiveEntities();
+        if (!addAq.empty()) {
+            size_t count = std::min<size_t>(addAq.size(), AquariumScene::kMaxEntities);
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (SUCCEEDED(ctx->Map(mGfx->aquariumBuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+                std::memcpy(mapped.pData, addAq.data(), count * sizeof(AquariumEntity));
+                ctx->Unmap(mGfx->aquariumBuf, 0);
+            }
+            ctx->OMSetDepthStencilState(mGfx->dsLessReadOnly, 0);
+            ctx->OMSetBlendState(mGfx->bsAlphaAdd, blendZero, 0xffffffff);
+            ctx->Draw(static_cast<UINT>(count * 108u), 0);
+        }
+
+        ctx->OMSetDepthStencilState(mGfx->dsDisabled, 0);
+        ctx->VSSetShaderResources(0, 4, nullSrvs);
+    }
+
     // 2. Motion Trail Feedback (ping-pong)
     static const float kTrailDecays[4] = {0.30f, 0.52f, 0.68f, 0.80f};
     int nextTrail = 1 - mGfx->trailPing;
@@ -827,7 +961,7 @@ void EffectsEngine::Render() {
 
     PostCBData postCb{};
     postCb.uPostA[0] = kTrailDecays[mTrailLevel];
-    postCb.uPostA[1] = (mTheme == 0 || mTheme == 7) ? 0.0085f : 0.0015f;
+    postCb.uPostA[1] = (mTheme == 0 || mTheme == 7) ? 0.0085f : ((mTheme == 18) ? 0.0045f : 0.0015f);
     UpdateConstantBuffer(ctx, mGfx->cbPost, postCb);
 
     ctx->VSSetShader(mGfx->vsFullscreen, nullptr, 0);
@@ -903,11 +1037,14 @@ void EffectsEngine::Render() {
     static const float kBloomStrengths[3] = {0.22f, 0.44f, 0.72f};
     float extraBloom = (mTheme == 8) ? mTetris.GetBloomPulse() * 0.32f
                      : ((mTheme == 15) ? mSnake.GetBloomPulse() * 0.32f
-                     : (mAudio.IsEnabled() ? mLastAudio.bass * 0.14f : 0.0f));
+                     : ((mTheme == 17) ? mAquarium.GetBloomPulse() * 0.28f
+                     : ((mTheme == 18) ? GetKaleidoscopeBloomBurst() * 0.24f
+                     : (mAudio.IsEnabled() ? mLastAudio.bass * 0.14f : 0.0f))));
     float ca = (mTheme == 0 ? 0.018f : 0.008f) + (1.0f - mThemeTransition) * 0.025f
              + ((mTheme == 8) ? mTetris.GetCameraShake() * 0.035f : 0.0f)
              + ((mTheme == 15) ? mSnake.GetCameraShake() * 0.035f : 0.0f)
-             + ((mTheme == 9) ? 0.008f * pulse : 0.0f);
+             + ((mTheme == 9) ? 0.008f * pulse : 0.0f)
+             + ((mTheme == 18) ? (0.004f + GetKaleidoscopeBloomBurst() * 0.014f) : 0.0f);
 
     postCb.uPostA[0] = kBloomStrengths[mBloomLevel] + extraBloom;
     postCb.uPostA[1] = ca;
@@ -949,6 +1086,18 @@ void EffectsEngine::Render() {
         info.snakeCount = mSnake.GetSnakeCount();
         info.snakeScore = mSnake.GetTotalScore();
         info.snakeColorMode = mSnake.GetColorModeName();
+        info.isAquarium = (mTheme == 17);
+        info.aqFishCount = mAquarium.GetFishCount();
+        info.aqPredatorCount = mAquarium.GetPredatorCount();
+        info.aqJellyCount = mAquarium.GetJellyCount();
+        info.aqEatenCount = mAquarium.GetEatenCount();
+        info.aqColorMode = mAquarium.GetColorModeName();
+        info.aqNightMode = mAquarium.IsNightMode();
+        info.isKaleidoscope = (mTheme == 18);
+        info.kalStyleName = GetKaleidoscopeStyleName();
+        info.kalFolds = GetKaleidoscopeActiveFolds();
+        info.kalPaceName = GetKaleidoscopePaceName();
+        info.kalColorMode = GetKaleidoscopeColorModeName();
         info.audioReactive = mAudio.IsEnabled();
         info.audioLive = mLastAudio.liveDetected;
         info.backendName = "DX11";
@@ -1014,12 +1163,14 @@ bool EffectsEngine::RunSmokeTest(int& outErrorCount) {
 
         SetTheme(t);
         mThemeTransition = 1.0f;
-        int frames = (t == 8 || t == 15) ? 10 : 8;
+        int frames = (t == 8 || t == 15 || t == 17 || t == 18) ? 10 : 8;
         waitGpu();
         QueryPerformanceCounter(&tStart);
         for (int frame = 0; frame < frames; ++frame) {
             if (t == 8 && frame == 5) TriggerTetrisOverdrive();
             if (t == 15 && frame == 5) TriggerSnakeBurst();
+            if (t == 17 && frame == 4) TriggerAquariumFeed();
+            if (t == 18 && frame == 4) TriggerKaleidoscopeMorph();
             Update(0.016f);
             Render();
         }

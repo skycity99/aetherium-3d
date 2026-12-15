@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio_reactive.h"
+#include "aquarium_scene.h"
 #include "hud.h"
 #include "math3d.h"
 #include "snake_scene.h"
@@ -24,9 +25,55 @@ enum class PerfProfile {
 
 struct GfxImpl;
 
+enum class KaleidoscopeStyle : int {
+    AutoMorph = -1,
+    StainedGlass = 0,
+    SacredLotus = 1,
+    MobiusFractal = 2,
+    ButterflyLace = 3,
+    CrystalPrism3D = 4,
+    OpalSilk = 5
+};
+
+enum class KaleidoscopePace : int {
+    Dreamy = 0,
+    Flow = 1,
+    VividFast = 2
+};
+
+enum class KaleidoscopeColorMode : int {
+    IridescentDream = 0,
+    PaletteSync = 1,
+    JewelGlass = 2
+};
+
+struct KaleidoscopeState {
+    KaleidoscopeStyle mode = KaleidoscopeStyle::AutoMorph;
+    int forcedFolds = 0; // 0 = Auto (5..16), else fixed 6/8/10/12/16
+    KaleidoscopePace pace = KaleidoscopePace::Flow;
+    KaleidoscopeColorMode colorMode = KaleidoscopeColorMode::IridescentDream;
+
+    int styleA = 0;
+    int styleB = 1;
+    int foldsA = 8;
+    int foldsB = 10;
+    int topoA = 0;
+    int topoB = 2;
+    float styleBlend = 0.0f;
+    float morphTimer = 0.0f;
+    float morphSpeedBoost = 1.0f;
+    float bloomBurst = 0.0f;
+    float dna[4] = { 0.37f, 1.42f, 2.81f, 0.94f };
+    float dnaVel[4] = { 0.78f, 0.58f, 0.46f, 0.66f };
+    float targetDnaVel[4] = { 0.78f, 0.58f, 0.46f, 0.66f };
+    float mouseShiftX = 0.0f;
+    float mouseShiftY = 0.0f;
+    uint32_t rngState = 0x5EED19A3u;
+};
+
 class EffectsEngine {
 public:
-    static constexpr int kThemeCount = 17;
+    static constexpr int kThemeCount = 19;
     static constexpr int kPaletteCount = 8;
     static constexpr uint32_t kMinParticles = 30000;
     static constexpr uint32_t kMaxParticles = 300000;
@@ -85,6 +132,36 @@ public:
     TetrisColorMode GetSnakeColorMode() const { return mSnake.GetColorMode(); }
     void TriggerSnakeBurst() { mSnake.TriggerBurstAll(); }
 
+    // Cyber Neon Aquarium Settings
+    void SetAquariumDensity(AquariumDensity d) { mAquarium.SetDensity(d); }
+    AquariumDensity GetAquariumDensity() const { return mAquarium.GetDensity(); }
+    void SetAquariumPredatorCount(int count) { mAquarium.SetPredatorCount(count); }
+    int GetAquariumPredatorCount() const { return mAquarium.GetPredatorCount(); }
+    void ToggleAquariumPredation() { mAquarium.TogglePredation(); }
+    bool IsAquariumPredationEnabled() const { return mAquarium.IsPredationEnabled(); }
+    void SetAquariumColorMode(TetrisColorMode mode) { mAquarium.SetColorMode(mode); }
+    TetrisColorMode GetAquariumColorMode() const { return mAquarium.GetColorMode(); }
+    void SetAquariumNightMode(bool night) { mAquarium.SetNightMode(night); }
+    bool IsAquariumNightMode() const { return mAquarium.IsNightMode(); }
+    void ToggleAquariumNightMode() { mAquarium.ToggleNightMode(); }
+    void TriggerAquariumFeed() { mAquarium.TriggerFeedFrenzy(); }
+
+    // Dream Kaleidoscope Settings (Theme 19)
+    void SetKaleidoscopeStyle(KaleidoscopeStyle s);
+    KaleidoscopeStyle GetKaleidoscopeStyle() const { return mKaleido.mode; }
+    void SetKaleidoscopeFolds(int folds); // 0=Auto, or 6,8,10,12,16
+    int GetKaleidoscopeFolds() const { return mKaleido.forcedFolds; }
+    int GetKaleidoscopeActiveFolds() const { return (mKaleido.styleBlend > 0.5f) ? mKaleido.foldsB : mKaleido.foldsA; }
+    void SetKaleidoscopePace(KaleidoscopePace p) { mKaleido.pace = p; }
+    KaleidoscopePace GetKaleidoscopePace() const { return mKaleido.pace; }
+    void SetKaleidoscopeColorMode(KaleidoscopeColorMode c) { mKaleido.colorMode = c; }
+    KaleidoscopeColorMode GetKaleidoscopeColorMode() const { return mKaleido.colorMode; }
+    void TriggerKaleidoscopeMorph();
+    const char* GetKaleidoscopeStyleName() const;
+    const char* GetKaleidoscopePaceName() const;
+    const char* GetKaleidoscopeColorModeName() const;
+    float GetKaleidoscopeBloomBurst() const { return mKaleido.bloomBurst; }
+
     // Audio Reactive (WASAPI Loopback)
     void ToggleAudioReactive() { mAudio.SetEnabled(!mAudio.IsEnabled()); }
     bool IsAudioReactive() const { return mAudio.IsEnabled(); }
@@ -117,6 +194,8 @@ private:
                        math3d::Vec3& outUp, math3d::Mat4& outViewProj, bool dxNdc = false) const;
     void GetBlendedPalette(math3d::Vec3& a, math3d::Vec3& b, math3d::Vec3& c, math3d::Vec3& d) const;
     void UpdateProceduralParams(float dt);
+    void UpdateKaleidoscope(float dt);
+    void FillKaleidoscopeBursts(math3d::Vec4 out[4]) const;
     float GetQualityFactor() const;
     void ComputeRenderDimensions(int& outW, int& outH) const;
 
@@ -129,6 +208,8 @@ private:
 
     TetrisScene mTetris;
     SnakeScene mSnake;
+    AquariumScene mAquarium;
+    KaleidoscopeState mKaleido;
     AudioReactive mAudio;
     AudioFrame mLastAudio{};
 

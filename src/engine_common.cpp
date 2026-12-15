@@ -21,7 +21,9 @@ static const char* kThemeNames[EffectsEngine::kThemeCount] = {
     "AUDIO SYNTHWAVE CANYON",
     "3D NEON FIREWORKS",
     "3D AI SNAKE BATTLE",
-    "GARGANTUA BLACK HOLE"
+    "GARGANTUA BLACK HOLE",
+    "CYBER NEON AQUARIUM",
+    "DREAM KALEIDOSCOPE"
 };
 
 static const PaletteDef kPalettes[EffectsEngine::kPaletteCount] = {
@@ -70,6 +72,8 @@ void EffectsEngine::MutateParameters() {
     mTargetParamsB = {rng.nextFloat(), rng.nextFloat(), rng.nextFloat(), rng.nextFloat()};
     mTetris.Mutate(mSeed);
     mSnake.Mutate(mSeed + 19u);
+    mAquarium.Mutate(mSeed + 31u);
+    TriggerKaleidoscopeMorph();
 }
 
 void EffectsEngine::SetParticleCount(uint32_t count) {
@@ -263,6 +267,37 @@ void EffectsEngine::ComputeCamera(math3d::Vec3& outPos, math3d::Vec3& outFwd, ma
         return;
     }
 
+    if (mTheme == 17) {
+        float baseDist = math3d::clamp(21.5f + (mCamDist - 15.5f) * 0.7f, 11.0f, 36.0f);
+        float yaw = std::sin(mTime * 0.14f) * 0.28f + mUserYawOffset;
+        float pitch = math3d::clamp(0.05f + std::cos(mTime * 0.11f) * 0.06f + mUserPitchOffset, -1.1f, 1.1f);
+        float cp = std::cos(pitch);
+        outPos = { baseDist * cp * std::sin(yaw), baseDist * std::sin(pitch), baseDist * cp * std::cos(yaw) };
+        math3d::Vec3 target{0.0f, -0.3f, -1.0f};
+        math3d::Vec3 upHint{0.0f, 1.0f, 0.0f};
+        outFwd = math3d::normalize(target - outPos);
+        outRight = math3d::normalize(math3d::cross(outFwd, upHint));
+        outUp = math3d::cross(outRight, outFwd);
+        outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, target, outUp);
+        return;
+    }
+
+    if (mTheme == 18) {
+        float baseDist = math3d::clamp(15.0f + (mCamDist - 15.5f) * 0.65f, 8.0f, 28.0f);
+        float yaw = std::sin(mTime * 0.12f) * 0.20f + mUserYawOffset;
+        float pitch = math3d::clamp(std::cos(mTime * 0.09f) * 0.12f + mUserPitchOffset, -1.0f, 1.0f);
+        float roll = std::sin(mTime * 0.17f) * 0.24f;
+        float cp = std::cos(pitch);
+        outPos = { baseDist * cp * std::sin(yaw), baseDist * std::sin(pitch), baseDist * cp * std::cos(yaw) };
+        math3d::Vec3 target{0.0f, 0.0f, 0.0f};
+        math3d::Vec3 upHint{std::sin(roll), std::cos(roll), 0.0f};
+        outFwd = math3d::normalize(target - outPos);
+        outRight = math3d::normalize(math3d::cross(outFwd, upHint));
+        outUp = math3d::cross(outRight, outFwd);
+        outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, target, outUp);
+        return;
+    }
+
     float yaw = mCamYaw + mUserYawOffset;
     float pitch = math3d::clamp(mCamPitch + mUserPitchOffset, -1.35f, 1.35f);
     float cp = std::cos(pitch);
@@ -300,4 +335,172 @@ const char* EffectsEngine::GetThemeName(int idx) const {
 const char* EffectsEngine::GetPaletteName(int idx) const {
     if (idx < 0 || idx >= kPaletteCount) return "";
     return kPalettes[idx].name;
+}
+
+namespace {
+static float KaleidoPaceScale(KaleidoscopePace p) {
+    if (p == KaleidoscopePace::Dreamy) return 0.65f;
+    if (p == KaleidoscopePace::VividFast) return 1.80f;
+    return 1.15f;
+}
+
+static float KaleidoCycleDur(KaleidoscopePace p) {
+    if (p == KaleidoscopePace::Dreamy) return 9.0f;
+    if (p == KaleidoscopePace::VividFast) return 3.6f;
+    return 5.8f;
+}
+
+static int PickKaleidoFolds(math3d::Rng& rng, int forced, int avoid) {
+    if (forced > 0) return forced;
+    static const int kFolds[7] = { 5, 6, 7, 8, 9, 10, 12 };
+    int idx = static_cast<int>(rng.nextU32() % 7u);
+    int picked = kFolds[idx];
+    if (picked == avoid) picked = kFolds[(idx + 2) % 7];
+    return picked;
+}
+
+static int PickKaleidoStyle(math3d::Rng& rng, KaleidoscopeStyle mode, int avoid) {
+    if (mode != KaleidoscopeStyle::AutoMorph) return static_cast<int>(mode);
+    int s = static_cast<int>(rng.nextU32() % 6u);
+    if (s == avoid) s = (s + 1 + static_cast<int>(rng.nextU32() % 5u)) % 6;
+    return s;
+}
+
+static int PickKaleidoTopo(math3d::Rng& rng, int avoid) {
+    int t = static_cast<int>(rng.nextU32() % 4u);
+    if (t == avoid) t = (t + 1) % 4;
+    return t;
+}
+} // namespace
+
+void EffectsEngine::SetKaleidoscopeStyle(KaleidoscopeStyle s) {
+    mKaleido.mode = s;
+    if (s != KaleidoscopeStyle::AutoMorph) {
+        int want = static_cast<int>(s);
+        if (mKaleido.styleBlend <= 0.01f) {
+            mKaleido.styleB = want;
+            float cycleDur = KaleidoCycleDur(mKaleido.pace);
+            mKaleido.morphTimer = std::max(mKaleido.morphTimer, cycleDur * 0.35f);
+            mKaleido.morphSpeedBoost = std::max(mKaleido.morphSpeedBoost, 2.0f);
+        } else {
+            mKaleido.morphSpeedBoost = std::max(mKaleido.morphSpeedBoost, 2.4f);
+        }
+    }
+}
+
+void EffectsEngine::SetKaleidoscopeFolds(int folds) {
+    mKaleido.forcedFolds = folds;
+    if (folds > 0) {
+        if (mKaleido.styleBlend <= 0.01f) {
+            mKaleido.foldsB = folds;
+            float cycleDur = KaleidoCycleDur(mKaleido.pace);
+            mKaleido.morphTimer = std::max(mKaleido.morphTimer, cycleDur * 0.35f);
+            mKaleido.morphSpeedBoost = std::max(mKaleido.morphSpeedBoost, 2.0f);
+        } else {
+            mKaleido.morphSpeedBoost = std::max(mKaleido.morphSpeedBoost, 2.4f);
+        }
+    }
+}
+
+void EffectsEngine::TriggerKaleidoscopeMorph() {
+    math3d::Rng rng(mKaleido.rngState ^ (mSeed * 2654435761u + 0x9E3779B9u));
+    static const float kBaseVel[4] = { 0.78f, 0.58f, 0.46f, 0.66f };
+    for (int i = 0; i < 4; ++i) {
+        mKaleido.targetDnaVel[i] = kBaseVel[i] * rng.range(0.85f, 1.40f);
+    }
+    if (mKaleido.styleBlend <= 0.01f) {
+        mKaleido.styleB = PickKaleidoStyle(rng, mKaleido.mode, mKaleido.styleA);
+        mKaleido.foldsB = PickKaleidoFolds(rng, mKaleido.forcedFolds, mKaleido.foldsA);
+        mKaleido.topoB = PickKaleidoTopo(rng, mKaleido.topoA);
+        float cycleDur = KaleidoCycleDur(mKaleido.pace);
+        mKaleido.morphTimer = cycleDur * 0.35f;
+        mKaleido.morphSpeedBoost = 1.8f;
+    } else {
+        mKaleido.morphSpeedBoost = 2.4f;
+    }
+    mKaleido.rngState = rng.nextU32();
+    mKaleido.bloomBurst = 0.85f;
+}
+
+void EffectsEngine::UpdateKaleidoscope(float dt) {
+    float paceScale = KaleidoPaceScale(mKaleido.pace);
+    float cycleDur = KaleidoCycleDur(mKaleido.pace);
+
+    float vk = math3d::clamp(dt * 1.8f, 0.0f, 1.0f);
+    for (int i = 0; i < 4; ++i) {
+        mKaleido.dnaVel[i] = math3d::lerp(mKaleido.dnaVel[i], mKaleido.targetDnaVel[i], vk);
+        mKaleido.dna[i] += dt * paceScale * mKaleido.dnaVel[i];
+    }
+    mKaleido.bloomBurst = std::max(0.0f, mKaleido.bloomBurst - dt * 0.9f);
+    mKaleido.morphSpeedBoost = math3d::lerp(mKaleido.morphSpeedBoost, 1.0f, math3d::clamp(dt * 2.2f, 0.0f, 1.0f));
+
+    float tx = mMouseActive ? mMouseNormX : 0.0f;
+    float ty = mMouseActive ? mMouseNormY : 0.0f;
+    float lk = math3d::clamp(dt * 4.0f, 0.0f, 1.0f);
+    mKaleido.mouseShiftX = math3d::lerp(mKaleido.mouseShiftX, tx, lk);
+    mKaleido.mouseShiftY = math3d::lerp(mKaleido.mouseShiftY, ty, lk);
+
+    mKaleido.morphTimer += dt * mKaleido.morphSpeedBoost;
+    float phase = math3d::clamp(mKaleido.morphTimer / cycleDur, 0.0f, 1.0f);
+    mKaleido.styleBlend = (phase <= 0.35f) ? 0.0f : math3d::smoothstep(0.35f, 1.0f, phase);
+
+    if (mKaleido.morphTimer >= cycleDur) {
+        mKaleido.morphTimer -= cycleDur;
+        mKaleido.styleA = mKaleido.styleB;
+        mKaleido.foldsA = mKaleido.foldsB;
+        mKaleido.topoA = mKaleido.topoB;
+        mKaleido.styleBlend = 0.0f;
+
+        math3d::Rng rng(mKaleido.rngState);
+        mKaleido.styleB = PickKaleidoStyle(rng, mKaleido.mode, mKaleido.styleA);
+        mKaleido.foldsB = PickKaleidoFolds(rng, mKaleido.forcedFolds, mKaleido.foldsA);
+        mKaleido.topoB = PickKaleidoTopo(rng, mKaleido.topoA);
+        static const float kBaseVel[4] = { 0.78f, 0.58f, 0.46f, 0.66f };
+        for (int i = 0; i < 4; ++i) {
+            mKaleido.targetDnaVel[i] = kBaseVel[i] * rng.range(0.80f, 1.35f);
+        }
+        mKaleido.rngState = rng.nextU32();
+    }
+}
+
+void EffectsEngine::FillKaleidoscopeBursts(math3d::Vec4 out[4]) const {
+    out[0] = { static_cast<float>(mKaleido.styleA), static_cast<float>(mKaleido.styleB),
+               mKaleido.styleBlend, static_cast<float>(mKaleido.foldsA) };
+    out[1] = { mKaleido.dna[0], mKaleido.dna[1], mKaleido.dna[2], mKaleido.dna[3] };
+    out[2] = { static_cast<float>(mKaleido.foldsB), static_cast<float>(mKaleido.topoA),
+               static_cast<float>(mKaleido.topoB), mKaleido.bloomBurst };
+    out[3] = { mKaleido.mouseShiftX, mKaleido.mouseShiftY,
+               static_cast<float>(static_cast<int>(mKaleido.colorMode)),
+               KaleidoPaceScale(mKaleido.pace) };
+}
+
+const char* EffectsEngine::GetKaleidoscopeStyleName() const {
+    int active = (mKaleido.styleBlend > 0.5f) ? mKaleido.styleB : mKaleido.styleA;
+    static const char* kNames[6] = {
+        "STAINED GLASS",
+        "SACRED LOTUS",
+        "MOBIUS FRACTAL",
+        "PEACOCK LACE",
+        "CRYSTAL PRISM",
+        "OPAL SILK"
+    };
+    const char* name = (active >= 0 && active < 6) ? kNames[active] : "DREAM";
+    if (mKaleido.mode == KaleidoscopeStyle::AutoMorph) {
+        static char buf[48];
+        std::snprintf(buf, sizeof(buf), "AUTO:%s", name);
+        return buf;
+    }
+    return name;
+}
+
+const char* EffectsEngine::GetKaleidoscopePaceName() const {
+    if (mKaleido.pace == KaleidoscopePace::Dreamy) return "DREAMY";
+    if (mKaleido.pace == KaleidoscopePace::VividFast) return "FAST";
+    return "FLOW";
+}
+
+const char* EffectsEngine::GetKaleidoscopeColorModeName() const {
+    if (mKaleido.colorMode == KaleidoscopeColorMode::PaletteSync) return "PALETTE";
+    if (mKaleido.colorMode == KaleidoscopeColorMode::JewelGlass) return "JEWEL";
+    return "IRIDESCENT";
 }

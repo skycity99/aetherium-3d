@@ -124,7 +124,9 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
         L"[F4] Audio Synthwave Canyon (音樂連動合成波音浪峽谷)",
         L"[F5] 3D Neon Fireworks (3D 華麗霓虹煙火盛會)",
         L"[F6] 3D AI Snake Battle (全螢幕 3D 霓虹貪食蛇大亂鬥)",
-        L"[F7] Gargantua Black Hole (星際效應重力透鏡黑洞)"
+        L"[F7] Gargantua Black Hole (星際效應重力透鏡黑洞)",
+        L"[F8] Cyber Neon Aquarium (電子魚超美水族箱)",
+        L"[F9] Dream Kaleidoscope (千奇百怪夢幻萬花筒)"
     };
 
     int curTheme = app.engine.GetCurrentTheme();
@@ -180,6 +182,89 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
     AppendMenuW(snakeMenu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(snakeMenu, MF_STRING, 2500, L"觸發蛇王水晶爆破");
     AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(snakeMenu), L"3D 貪食蛇大亂鬥設定 (AI Snake)");
+
+    // Submenu: Cyber Neon Aquarium Settings
+    HMENU aqMenu = CreatePopupMenu();
+    bool aqNight = app.engine.IsAquariumNightMode();
+    AppendMenuW(aqMenu, MF_STRING | (aqNight ? MF_CHECKED : MF_UNCHECKED),
+                2625, L"海洋背景: 夜間純黑深海 (Night 預設 突顯發光魚群)");
+    AppendMenuW(aqMenu, MF_STRING | (!aqNight ? MF_CHECKED : MF_UNCHECKED),
+                2626, L"海洋背景: 日間湛藍海洋 (Day Sunlit Ocean)");
+    AppendMenuW(aqMenu, MF_SEPARATOR, 0, nullptr);
+    AquariumDensity aqd = app.engine.GetAquariumDensity();
+    AppendMenuW(aqMenu, MF_STRING | ((aqd == AquariumDensity::Calm) ? MF_CHECKED : MF_UNCHECKED),
+                2600, L"魚群密度: 靜謐深海 (Calm)");
+    AppendMenuW(aqMenu, MF_STRING | ((aqd == AquariumDensity::Rich) ? MF_CHECKED : MF_UNCHECKED),
+                2601, L"魚群密度: 豐富生態 (Rich 預設)");
+    AppendMenuW(aqMenu, MF_STRING | ((aqd == AquariumDensity::Packed) ? MF_CHECKED : MF_UNCHECKED),
+                2602, L"魚群密度: 滿屏熱鬧魚群 (Packed)");
+    AppendMenuW(aqMenu, MF_SEPARATOR, 0, nullptr);
+    int curPreds = app.engine.GetAquariumPredatorCount();
+    for (int cnt = 2; cnt <= 8; ++cnt) {
+        wchar_t buf[64];
+        std::swprintf(buf, 64, L"大魚數量 (鯊魚+鬼蝠魟): %d 隻%s", cnt, (cnt == 5) ? L" (預設)" : L"");
+        AppendMenuW(aqMenu, MF_STRING | ((cnt == curPreds) ? MF_CHECKED : MF_UNCHECKED), 2610 + cnt, buf);
+    }
+    AppendMenuW(aqMenu, MF_STRING | (app.engine.IsAquariumPredationEnabled() ? MF_CHECKED : MF_UNCHECKED),
+                2620, L"大魚追捕吃小魚 (Predation)");
+    AppendMenuW(aqMenu, MF_SEPARATOR, 0, nullptr);
+    TetrisColorMode acm = app.engine.GetAquariumColorMode();
+    AppendMenuW(aqMenu, MF_STRING | ((acm == TetrisColorMode::HybridBlend) ? MF_CHECKED : MF_UNCHECKED),
+                2623, L"魚群配色: 混合炫彩 (經典霓虹 + 調色盤連動)");
+    AppendMenuW(aqMenu, MF_STRING | ((acm == TetrisColorMode::ClassicNeon) ? MF_CHECKED : MF_UNCHECKED),
+                2621, L"魚群配色: 經典海洋螢光");
+    AppendMenuW(aqMenu, MF_STRING | ((acm == TetrisColorMode::PaletteSync) ? MF_CHECKED : MF_UNCHECKED),
+                2622, L"魚群配色: 調色盤同步漸變");
+    AppendMenuW(aqMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(aqMenu, MF_STRING, 2630, L"撒下發光飼料 (Feed Frenzy)");
+    AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(aqMenu), L"電子魚水族箱設定 (Cyber Aquarium)");
+
+    // Submenu: Dream Kaleidoscope Settings (Theme 19)
+    HMENU kalMenu = CreatePopupMenu();
+    KaleidoscopeStyle kStyle = app.engine.GetKaleidoscopeStyle();
+    AppendMenuW(kalMenu, MF_STRING | ((kStyle == KaleidoscopeStyle::AutoMorph) ? MF_CHECKED : MF_UNCHECKED),
+                2700, L"花樣模式: 無限自動變幻 (Auto-Morph 永不重複)");
+    AppendMenuW(kalMenu, MF_STRING | ((kStyle == KaleidoscopeStyle::StainedGlass) ? MF_CHECKED : MF_UNCHECKED),
+                2701, L"花樣模式: 彩繪玻璃玫瑰窗 (Stained Glass)");
+    AppendMenuW(kalMenu, MF_STRING | ((kStyle == KaleidoscopeStyle::SacredLotus) ? MF_CHECKED : MF_UNCHECKED),
+                2702, L"花樣模式: 夢幻蓮花曼陀羅 (Sacred Lotus)");
+    AppendMenuW(kalMenu, MF_STRING | ((kStyle == KaleidoscopeStyle::MobiusFractal) ? MF_CHECKED : MF_UNCHECKED),
+                2703, L"花樣模式: 莫比烏斯碎形夢境 (Mobius Fractal)");
+    AppendMenuW(kalMenu, MF_STRING | ((kStyle == KaleidoscopeStyle::ButterflyLace) ? MF_CHECKED : MF_UNCHECKED),
+                2704, L"花樣模式: 幻夢蝶翼羽織 (Butterfly & Peacock)");
+    AppendMenuW(kalMenu, MF_STRING | ((kStyle == KaleidoscopeStyle::CrystalPrism3D) ? MF_CHECKED : MF_UNCHECKED),
+                2705, L"花樣模式: 3D 水晶萬花筒深淵 (Crystal Prism)");
+    AppendMenuW(kalMenu, MF_STRING | ((kStyle == KaleidoscopeStyle::OpalSilk) ? MF_CHECKED : MF_UNCHECKED),
+                2706, L"花樣模式: 星雲蛋白石絲綢 (Opal Aurora Silk)");
+    AppendMenuW(kalMenu, MF_SEPARATOR, 0, nullptr);
+    int kFolds = app.engine.GetKaleidoscopeFolds();
+    AppendMenuW(kalMenu, MF_STRING | ((kFolds == 0) ? MF_CHECKED : MF_UNCHECKED),
+                2710, L"對稱瓣數: 自動流變 (Auto 5~16 瓣)");
+    static const int kFoldChoices[5] = { 6, 8, 10, 12, 16 };
+    for (int i = 0; i < 5; ++i) {
+        wchar_t buf[48];
+        std::swprintf(buf, 48, L"對稱瓣數: %d 瓣對稱", kFoldChoices[i]);
+        AppendMenuW(kalMenu, MF_STRING | ((kFolds == kFoldChoices[i]) ? MF_CHECKED : MF_UNCHECKED), 2711 + i, buf);
+    }
+    AppendMenuW(kalMenu, MF_SEPARATOR, 0, nullptr);
+    KaleidoscopePace kPace = app.engine.GetKaleidoscopePace();
+    AppendMenuW(kalMenu, MF_STRING | ((kPace == KaleidoscopePace::Dreamy) ? MF_CHECKED : MF_UNCHECKED),
+                2720, L"變幻速度: 夢境悠緩 (Dreamy)");
+    AppendMenuW(kalMenu, MF_STRING | ((kPace == KaleidoscopePace::Flow) ? MF_CHECKED : MF_UNCHECKED),
+                2721, L"變幻速度: 優雅流轉 (Flow 預設)");
+    AppendMenuW(kalMenu, MF_STRING | ((kPace == KaleidoscopePace::VividFast) ? MF_CHECKED : MF_UNCHECKED),
+                2722, L"變幻速度: 萬象狂想 (Vivid Fast)");
+    AppendMenuW(kalMenu, MF_SEPARATOR, 0, nullptr);
+    KaleidoscopeColorMode kColor = app.engine.GetKaleidoscopeColorMode();
+    AppendMenuW(kalMenu, MF_STRING | ((kColor == KaleidoscopeColorMode::IridescentDream) ? MF_CHECKED : MF_UNCHECKED),
+                2725, L"色彩風格: 幻彩虹光夢境 (Iridescent 預設)");
+    AppendMenuW(kalMenu, MF_STRING | ((kColor == KaleidoscopeColorMode::PaletteSync) ? MF_CHECKED : MF_UNCHECKED),
+                2726, L"色彩風格: 調色盤純粹連動 (Palette Sync)");
+    AppendMenuW(kalMenu, MF_STRING | ((kColor == KaleidoscopeColorMode::JewelGlass) ? MF_CHECKED : MF_UNCHECKED),
+                2727, L"色彩風格: 瑰麗寶石彩玻 (Jewel Glass)");
+    AppendMenuW(kalMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(kalMenu, MF_STRING, 2730, L"立即變幻全新夢幻花樣 (New Dream Pattern Now!)");
+    AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(kalMenu), L"夢幻萬花筒設定 (Dream Kaleidoscope)");
 
     // Submenu: Color Palettes
     HMENU palMenu = CreatePopupMenu();
@@ -276,6 +361,35 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
     } else if (cmd == 2500) {
         app.engine.SetTheme(15);
         app.engine.TriggerSnakeBurst();
+    } else if (cmd >= 2600 && cmd <= 2602) {
+        app.engine.SetAquariumDensity(static_cast<AquariumDensity>(cmd - 2600));
+    } else if (cmd >= 2612 && cmd <= 2618) {
+        app.engine.SetAquariumPredatorCount(cmd - 2610);
+    } else if (cmd == 2620) {
+        app.engine.ToggleAquariumPredation();
+    } else if (cmd >= 2621 && cmd <= 2623) {
+        app.engine.SetAquariumColorMode(static_cast<TetrisColorMode>(cmd - 2621));
+    } else if (cmd == 2630) {
+        app.engine.SetTheme(17);
+        app.engine.TriggerAquariumFeed();
+    } else if (cmd == 2625) {
+        app.engine.SetAquariumNightMode(true);
+    } else if (cmd == 2626) {
+        app.engine.SetAquariumNightMode(false);
+    } else if (cmd >= 2700 && cmd <= 2706) {
+        app.engine.SetKaleidoscopeStyle(static_cast<KaleidoscopeStyle>(cmd - 2701));
+    } else if (cmd == 2710) {
+        app.engine.SetKaleidoscopeFolds(0);
+    } else if (cmd >= 2711 && cmd <= 2715) {
+        static const int kFoldPick[5] = { 6, 8, 10, 12, 16 };
+        app.engine.SetKaleidoscopeFolds(kFoldPick[cmd - 2711]);
+    } else if (cmd >= 2720 && cmd <= 2722) {
+        app.engine.SetKaleidoscopePace(static_cast<KaleidoscopePace>(cmd - 2720));
+    } else if (cmd >= 2725 && cmd <= 2727) {
+        app.engine.SetKaleidoscopeColorMode(static_cast<KaleidoscopeColorMode>(cmd - 2725));
+    } else if (cmd == 2730) {
+        app.engine.SetTheme(18);
+        app.engine.TriggerKaleidoscopeMorph();
     } else if (cmd >= 3000 && cmd < 3000 + app.engine.GetPaletteCount()) {
         app.engine.SetPalette(cmd - 3000);
     } else if (cmd == 4001) {
@@ -368,7 +482,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 app->engine.SetTheme(9);
                 return 0;
             }
-            if (wParam >= VK_F1 && wParam <= VK_F7) {
+            if (wParam >= VK_F1 && wParam <= VK_F9) {
                 app->engine.SetTheme(10 + static_cast<int>(wParam - VK_F1));
                 return 0;
             }

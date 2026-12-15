@@ -360,36 +360,70 @@ vec3 renderBlackHoleBackdrop(vec3 ro, vec3 rd, float t) {
     return bg + clamp(diskAccum + quasarAccum, vec3(0.0), vec3(3.4));
 }
 
-vec3 renderTheme(int themeId, vec3 ro, vec3 rd, float t) {
-    if (themeId == 0)  return renderTimeMachine(ro, rd, t);
-    if (themeId == 1)  return renderMilkyWay(rd, t);
-    if (themeId == 2)  return renderNebula(rd, t);
-    if (themeId == 3)  return renderPhysicsBackdrop(ro, rd, t);
-    if (themeId == 4)  return renderAurora(rd, t);
-    if (themeId == 5)  return renderChaosBackdrop(rd, t);
-    if (themeId == 6)  return renderMandalaBackdrop(rd, t);
-    if (themeId == 7)  return renderSupernovaBackdrop(rd, t);
-    if (themeId == 8)  return renderTetrisBackdrop(ro, rd, t);
-    if (themeId == 9)  return renderElectronsBackdrop(ro, rd, t);
-    if (themeId == 10) return renderCyberCity(ro, rd, t);
-    if (themeId == 11) return renderBoidsBackdrop(ro, rd, t);
-    if (themeId == 12) return renderMatrixBackdrop(ro, rd, t);
-    if (themeId == 13) return renderSynthwaveBackdrop(ro, rd, t);
-    if (themeId == 14) return renderFireworksBackdrop(ro, rd, t);
-    if (themeId == 15) return renderSnakeBackdrop(ro, rd, t);
-    return renderBlackHoleBackdrop(ro, rd, t);
-}
-
-void main() {
-    vec2 ndc = vUV * 2.0 - 1.0;
-    float aspect = uResolution.x / max(uResolution.y, 1.0);
-    vec3 rd = normalize(uCamForward + uCamRight * (ndc.x * aspect * 0.72) + uCamUp * (ndc.y * 0.72));
-    vec3 col = renderTheme(uTheme, uCamPos, rd, uTime);
-    if (uTransition < 0.999 && uPrevTheme != uTheme) {
-        vec3 prevCol = renderTheme(uPrevTheme, uCamPos, rd, uTime);
-        col = mix(prevCol, col, smoothstep(0.0, 1.0, uTransition));
+// Theme 17: Cyber Neon Aquarium (Night Abyssal Mode default OR Day Sunlit Caustics)
+vec3 renderAquariumBackdrop(vec3 ro, vec3 rd, float t) {
+    if (uEnvFlag > 0.5) {
+        vec3 col = vec3(0.002, 0.003, 0.008);
+        if (rd.y < -0.02) {
+            float tBot = (-8.35 - ro.y) / rd.y;
+            if (tBot > 0.0 && tBot < 110.0) {
+                vec3 bp = ro + rd * tBot;
+                float dune = 0.45 * sin(bp.x * 0.22 + bp.z * 0.15) + 0.25 * cos(bp.z * 0.34 - bp.x * 0.11);
+                float n1 = fastNoise3(vec3(bp.xz * 0.42 + vec2(t * 0.22, -t * 0.15), t * 0.32));
+                float n2 = fastNoise3(vec3(bp.xz * 0.78 - vec2(t * 0.18, t * 0.24), t * 0.42));
+                float causticNet = exp(-abs(n1 + n2 * 0.55) * 11.5);
+                vec3 sandDark = vec3(0.004, 0.006, 0.012) * (0.7 + 0.3 * dune);
+                vec3 caustWisp = vec3(0.01, 0.14, 0.20) * causticNet * 0.22;
+                float fade = exp(-tBot * 0.024);
+                col = mix(col, (sandDark + caustWisp) * fade, 0.85 * fade);
+            }
+        }
+        return col;
     }
-    FragColor = vec4(sanitizeColor(col), 1.0);
+
+    float vert = clamp(rd.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 deepCol = vec3(0.004, 0.025, 0.12);
+    vec3 midCol  = vec3(0.008, 0.14, 0.42);
+    vec3 topCol  = vec3(0.02, 0.58, 0.85);
+    vec3 col = mix(deepCol, midCol, smoothstep(0.05, 0.58, vert));
+    col = mix(col, topCol, smoothstep(0.62, 0.98, vert));
+
+    if (rd.y > -0.35) {
+        float beamUV = rd.x * 1.4 + rd.y * 0.42 + rd.z * 0.35;
+        float r1 = pow(max(0.0, 0.5 + 0.5 * sin(beamUV * 5.2 + t * 0.65 + snoise(vec3(beamUV * 2.0, t * 0.25, 1.0)))), 5.0);
+        float r2 = pow(max(0.0, 0.5 + 0.5 * cos(beamUV * 9.5 - t * 0.85)), 7.0);
+        float heightFade = smoothstep(-0.35, 0.72, rd.y);
+        vec3 rayCol = evalPalette(rd.x * 0.15 + t * 0.03,
+                                  vec3(0.00, 0.95, 1.00), vec3(0.08, 0.46, 1.00),
+                                  vec3(0.10, 1.00, 0.72), vec3(0.58, 0.16, 1.00));
+        col += rayCol * (r1 * 0.24 + r2 * 0.14) * heightFade;
+    }
+
+    if (rd.y > 0.05) {
+        float tSurf = (9.2 - ro.y) / rd.y;
+        if (tSurf > 0.0 && tSurf < 95.0) {
+            vec3 sp = ro + rd * tSurf;
+            float n = fbm3(vec3(sp.xz * 0.28, t * 0.55));
+            float caust = pow(clamp(1.0 - abs(n) * 3.8, 0.0, 1.0), 3.0);
+            col += vec3(0.18, 0.95, 1.25) * caust * 0.42 * exp(-tSurf * 0.018);
+        }
+    }
+
+    if (rd.y < -0.02) {
+        float tBot = (-8.35 - ro.y) / rd.y;
+        if (tBot > 0.0 && tBot < 110.0) {
+            vec3 bp = ro + rd * tBot;
+            float dune = 0.45 * sin(bp.x * 0.22 + bp.z * 0.15) + 0.25 * cos(bp.z * 0.34 - bp.x * 0.11);
+            float n1 = fastNoise3(vec3(bp.xz * 0.42 + vec2(t * 0.22, -t * 0.15), t * 0.32));
+            float n2 = fastNoise3(vec3(bp.xz * 0.78 - vec2(t * 0.18, t * 0.24), t * 0.42));
+            float causticNet = exp(-abs(n1 + n2 * 0.55) * 9.5);
+            vec3 sandBase = vec3(0.02, 0.12, 0.32) * (0.7 + 0.3 * dune);
+            vec3 caustCol = vec3(0.06, 1.05, 1.28) * causticNet * 0.95;
+            float fade = exp(-tBot * 0.022);
+            col = mix(col, col * 0.35 + (sandBase + caustCol) * fade, 0.85 * fade);
+        }
+    }
+    return col;
 }
 )GLSL";
 
@@ -678,53 +712,45 @@ void computeBlackHole(uint id, inout vec3 pos, inout vec3 vel, inout float energ
     }
 }
 
-void main() {
-    uint id = gl_GlobalInvocationID.x;
-    if (int(id) >= uParticleCount) return;
+void computeAquariumParticles(uint id, inout vec3 pos, inout vec3 vel, inout float energy, vec4 seedData, vec4 extra) {
+    float t = uTime;
+    float role = seedData.z;
+    float rnd = seedData.w;
 
-    Particle p = particles[id];
-    vec3 pos = p.posLife.xyz;
-    vec3 vel = p.velSize.xyz;
-    float energy = p.colorSeed.y;
-
-    if (uTheme == 0)       computeTimeMachine(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 1)  computeMilkyWay(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 2)  computeNebula(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 3)  computePhysics(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 4)  computeAurora(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 5)  computeChaos(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 6)  computeMandala(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 7)  computeSupernova(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 8)  computeTetrisParticles(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 9)  computeElectrons(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 10) computeCyberCity(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 11) computeBoids(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 12) computeMatrix(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 13) computeSynthwave(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 14) computeFireworks(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 15) computeSnakeParticles(id, pos, vel, energy, p.colorSeed, p.extra);
-    else                   computeBlackHole(id, pos, vel, energy, p.colorSeed, p.extra);
-
-    if (abs(uMouseWorld.w) > 0.01) {
-        vec3 toMouse = uMouseWorld.xyz - pos;
-        float dist2 = dot(toMouse, toMouse) + 0.65;
-        vec3 swirl = cross(normalize(toMouse + vec3(1e-5)), vec3(0.0, 1.0, 0.0));
-        vec3 mForce = (normalize(toMouse + vec3(1e-5)) * uMouseWorld.w + swirl * abs(uMouseWorld.w) * 0.55) * (28.0 / dist2);
-        vel += mForce * uDt;
-        pos += mForce * (uDt * uDt * 0.5);
-        energy += clamp(8.0 / dist2, 0.0, 1.5);
+    int slice = int(id & 3u);
+    vec4 bite = uClearBursts[slice];
+    if (bite.w < 0.08 && role < 0.45) {
+        vec3 bDir = normalize(hash31(rnd * 83.0 + t) - 0.5);
+        pos = bite.xyz + bDir * 0.25;
+        vel = bDir * (5.5 + 11.5 * extra.y) + vec3(0.0, 2.2, 0.0);
+        energy = 2.0;
+        return;
     }
 
-    if (any(isnan(pos)) || any(isinf(pos))) pos = vec3(0.0);
-    if (any(isnan(vel)) || any(isinf(vel))) vel = vec3(0.0);
-    if (uTheme != 0) pos = clamp(pos, vec3(-34.0), vec3(34.0));
-    vel = clamp(vel, vec3(-45.0), vec3(45.0));
-    energy = clamp(energy, 0.2, 3.5);
-
-    p.posLife.xyz = pos;
-    p.velSize.xyz = vel;
-    p.colorSeed.y = energy;
-    particles[id] = p;
+    if (role < 0.55) {
+        vec3 c = curlNoise(pos * 0.24 + vec3(t * 0.12, -t * 0.08, t * 0.10));
+        vel = mix(vel, c * 2.2 + vec3(cos(t * 0.4 + rnd * 6.0) * 0.6, 0.25 * sin(t + rnd * 8.0), 0.0), clamp(uDt * 3.5, 0.0, 1.0));
+        pos += vel * uDt;
+        if (abs(pos.x) > 20.0 || abs(pos.y) > 9.5 || pos.z < -12.0 || pos.z > 9.0) {
+            pos = vec3((extra.x - 0.5) * 36.0, (extra.y - 0.5) * 16.0, -9.0 + rnd * 15.0);
+        }
+        energy = 0.55 + 0.38 * sin(t * 2.8 + rnd * 15.0);
+    } else if (role < 0.85) {
+        vel = vec3(sin(t * 3.0 + rnd * 20.0) * 0.6, 2.4 + rnd * 2.6, cos(t * 2.4 + rnd * 15.0) * 0.4);
+        pos += vel * uDt;
+        if (pos.y > 9.2 || abs(pos.x) > 19.5) {
+            float vent = (floor(extra.z * 4.0) - 1.5) * 8.5 + (extra.x - 0.5) * 2.5;
+            pos = vec3(vent, -8.2 + rnd * 0.6, -7.5 + extra.y * 12.0);
+        }
+        energy = 0.72 + 0.32 * rnd;
+    } else {
+        float cx = (extra.x - 0.5) * 38.0 + sin(t * 0.8 + extra.y * 6.0) * 1.5;
+        float cy = 7.4 + sin(t * 1.6 + rnd * 10.0) * 0.6;
+        float cz = -8.0 + extra.y * 14.0;
+        vel = (vec3(cx, cy, cz) - pos) * 3.5;
+        pos += vel * uDt;
+        energy = 0.70 + 0.45 * sin(t * 4.0 + rnd * 18.0);
+    }
 }
 )GLSL";
 

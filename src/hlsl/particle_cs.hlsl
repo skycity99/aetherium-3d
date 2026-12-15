@@ -707,6 +707,98 @@ void computeBlackHole(uint id, inout float3 pos, inout float3 vel, inout float e
     }
 }
 
+void computeAquariumParticles(uint id, inout float3 pos, inout float3 vel, inout float energy, float4 seedData, float4 extra) {
+    float t = uTime;
+    float role = seedData.z;
+    float rnd = seedData.w;
+
+    int slice = int(id & 3u);
+    float4 bite = uClearBursts[slice];
+    if (bite.w < 0.08 && role < 0.45) {
+        float3 bDir = normalize(hash31(rnd * 83.0 + t) - 0.5);
+        pos = bite.xyz + bDir * 0.25;
+        vel = bDir * (5.5 + 11.5 * extra.y) + float3(0.0, 2.2, 0.0);
+        energy = 2.0;
+        return;
+    }
+
+    if (role < 0.55) {
+        float3 c = curlNoise(pos * 0.24 + float3(t * 0.12, -t * 0.08, t * 0.10));
+        vel = lerp(vel, c * 2.2 + float3(cos(t * 0.4 + rnd * 6.0) * 0.6, 0.25 * sin(t + rnd * 8.0), 0.0), clamp(uDt * 3.5, 0.0, 1.0));
+        pos += vel * uDt;
+        if (abs(pos.x) > 20.0 || abs(pos.y) > 9.5 || pos.z < -12.0 || pos.z > 9.0) {
+            pos = float3((extra.x - 0.5) * 36.0, (extra.y - 0.5) * 16.0, -9.0 + rnd * 15.0);
+        }
+        energy = 0.55 + 0.38 * sin(t * 2.8 + rnd * 15.0);
+    } else if (role < 0.85) {
+        vel = float3(sin(t * 3.0 + rnd * 20.0) * 0.6, 2.4 + rnd * 2.6, cos(t * 2.4 + rnd * 15.0) * 0.4);
+        pos += vel * uDt;
+        if (pos.y > 9.2 || abs(pos.x) > 19.5) {
+            float vent = (floor(extra.z * 4.0) - 1.5) * 8.5 + (extra.x - 0.5) * 2.5;
+            pos = float3(vent, -8.2 + rnd * 0.6, -7.5 + extra.y * 12.0);
+        }
+        energy = 0.72 + 0.32 * rnd;
+    } else {
+        float cx = (extra.x - 0.5) * 38.0 + sin(t * 0.8 + extra.y * 6.0) * 1.5;
+        float cy = 7.4 + sin(t * 1.6 + rnd * 10.0) * 0.6;
+        float cz = -8.0 + extra.y * 14.0;
+        vel = (float3(cx, cy, cz) - pos) * 3.5;
+        pos += vel * uDt;
+        energy = 0.70 + 0.45 * sin(t * 4.0 + rnd * 18.0);
+    }
+}
+
+void computeKaleidoscope(uint id, inout float3 pos, inout float3 vel, inout float energy, float4 seedData, float4 extra) {
+    float t = uTime;
+    float role = seedData.z;
+    float rnd = seedData.w;
+    float folds = max(floor(uClearBursts[0].w + 0.5), 5.0);
+    float4 dna = uClearBursts[1];
+    float burst = clamp(uClearBursts[2].w, 0.0, 1.0);
+    float pace = max(uClearBursts[3].w, 0.4);
+
+    float arm = floor(extra.z * folds);
+    float mirrorSign = ((id & 1u) == 0u) ? 1.0 : -1.0;
+    float sector = TAU / folds;
+    float baseAng = arm * sector + t * 0.34 * pace;
+    float breathR = 0.85 + 0.25 * sin(dna.x * 0.72);
+
+    if (role < 0.45) {
+        float u = extra.x * TAU;
+        float petalAng = baseAng + mirrorSign * (0.38 * sector * (0.5 + 0.5 * sin(u * 2.0 + dna.x)));
+        float petalR = (2.4 + 8.2 * extra.y * (0.72 + 0.28 * cos(u * 3.0 + dna.y)) + 1.4 * burst) * breathR;
+        float zWave = sin(u * 2.0 + dna.z + arm * 0.6) * 4.5 - 0.5;
+        float3 target = float3(cos(petalAng) * petalR, sin(petalAng) * petalR, zWave);
+        vel = (target - pos) * (5.2 + 3.0 * burst);
+        pos += vel * uDt;
+        energy = 0.72 + 0.55 * burst + 0.25 * sin(u + t * 2.5);
+    } else if (role < 0.80) {
+        float rXY = length(pos.xy);
+        float aXY = atan2(pos.y, pos.x);
+        float targetR = max(rXY, 0.6);
+        float rayAng = baseAng + mirrorSign * 0.22 * sector * sin(rXY * 0.45 + dna.w);
+        float outSpd = (3.6 + 4.8 * extra.y + 7.5 * burst + 4.0 * uAudio.x) * pace;
+        float3 radDir = float3(cos(rayAng), sin(rayAng), 0.18 * sin(rnd * 12.0 + t));
+        float3 curl = curlNoise(pos * 0.22 + dna.xyz * 0.25) * 1.8;
+        vel = lerp(vel, radDir * outSpd + curl, clamp(uDt * 5.0, 0.0, 1.0));
+        pos += vel * uDt;
+        if (targetR > 16.5 || abs(pos.z) > 12.0) {
+            float spawnR = 0.6 + rnd * 1.4;
+            float sa = baseAng + mirrorSign * (extra.x - 0.5) * sector * 0.45;
+            pos = float3(cos(sa) * spawnR, sin(sa) * spawnR, (extra.y - 0.5) * 6.0);
+        }
+        energy = 0.68 + 0.48 * burst + 0.30 * rnd;
+    } else {
+        float orbA = baseAng + mirrorSign * 0.4 * sector + t * 0.16 * pace * (0.5 + rnd);
+        float orbR = (4.5 + extra.y * 11.5) * breathR;
+        float orbZ = sin(dna.y + rnd * 10.0) * 6.0;
+        float3 tgt = float3(cos(orbA) * orbR, sin(orbA) * orbR, orbZ);
+        vel = (tgt - pos) * 2.8;
+        pos += vel * uDt;
+        energy = 0.58 + 0.42 * sin(t * 3.2 + rnd * 20.0);
+    }
+}
+
 [numthreads(256, 1, 1)]
 void main(uint3 gid : SV_DispatchThreadID) {
     uint id = gid.x;
@@ -733,7 +825,9 @@ void main(uint3 gid : SV_DispatchThreadID) {
     else if (uTheme == 13) computeSynthwave(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 14) computeFireworks(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 15) computeSnakeParticles(id, pos, vel, energy, p.colorSeed, p.extra);
-    else                   computeBlackHole(id, pos, vel, energy, p.colorSeed, p.extra);
+    else if (uTheme == 16) computeBlackHole(id, pos, vel, energy, p.colorSeed, p.extra);
+    else if (uTheme == 17) computeAquariumParticles(id, pos, vel, energy, p.colorSeed, p.extra);
+    else                   computeKaleidoscope(id, pos, vel, energy, p.colorSeed, p.extra);
 
     if (abs(uMouseWorld.w) > 0.01) {
         float3 toMouse = uMouseWorld.xyz - pos;

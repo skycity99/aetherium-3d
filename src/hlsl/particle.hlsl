@@ -121,9 +121,16 @@ PSIn VSMain(uint vid : SV_VertexID) {
                                         float3(1.00, 0.16, 0.65), float3(0.00, 0.95, 1.00));
             palCol = lerp(nebCol, palCol, 0.35);
         }
+    } else if (uTheme == 17) {
+        float3 seaCol = evalPalette(p.colorSeed.z * 0.65 + worldPos.y * 0.04 + uTime * 0.04,
+                                    float3(0.00, 0.98, 1.00), float3(0.08, 0.48, 1.00),
+                                    float3(0.12, 1.00, 0.68), float3(0.82, 0.14, 1.00));
+        palCol = lerp(seaCol, palCol, 0.25);
+    } else if (uTheme == 18) {
+        palCol = evalPalette(angHue * 1.2 + length(worldPos) * 0.04 + uTime * 0.08, uPalA, uPalB, uPalC, uPalD);
     }
     o.color = palCol * (0.78 + 0.68 * p.colorSeed.y);
-    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15) ? smoothstep(0.32, 1.1, p.colorSeed.y) : 1.0);
+    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15) ? smoothstep(0.32, 1.1, p.colorSeed.y) : ((uTheme == 17) ? 0.65 : ((uTheme == 18) ? 0.36 : 1.0)));
     o.alpha = clamp(0.085 + 0.075 * distFactor, 0.05, 0.23) * themeFade;
     return o;
 }

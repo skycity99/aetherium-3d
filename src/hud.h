@@ -25,11 +25,23 @@ struct HudInfo {
     int tetrisConcurrent = 6;
     const char* tetrisColorMode = "";
 
-    // Theme 16 (3D AI Snake Battle) & WASAPI Audio status
+    // Theme 16 (3D AI Snake Battle) & Theme 18 (Cyber Neon Aquarium) & WASAPI Audio status
     bool isSnake = false;
     int snakeCount = 6;
     int snakeScore = 0;
     const char* snakeColorMode = "";
+    bool isAquarium = false;
+    int aqFishCount = 0;
+    int aqPredatorCount = 5;
+    int aqJellyCount = 10;
+    int aqEatenCount = 0;
+    const char* aqColorMode = "";
+    bool aqNightMode = true;
+    bool isKaleidoscope = false;
+    const char* kalStyleName = "";
+    int kalFolds = 8;
+    const char* kalPaceName = "";
+    const char* kalColorMode = "";
     bool audioReactive = true;
     bool audioLive = false;
 

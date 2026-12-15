@@ -185,7 +185,7 @@ void DX11HudRenderer::Render(ID3D11DeviceContext* ctx, int width, int height, co
     float pad = 12.0f;
     float panelW = 500.0f * (s / 1.5f);
     float lineH = 11.5f * s;
-    float numLines = (info.isTetris || info.isSnake) ? 6.2f : 5.2f;
+    float numLines = (info.isTetris || info.isSnake || info.isAquarium || info.isKaleidoscope) ? 6.2f : 5.2f;
     float panelH = pad * 2.0f + lineH * numLines;
 
     AddRect(18.0f, 18.0f, panelW, panelH, 0.04f, 0.05f, 0.11f, 0.68f);
@@ -213,6 +213,15 @@ void DX11HudRenderer::Render(ID3D11DeviceContext* ctx, int width, int height, co
         std::snprintf(line5, sizeof(line5), "SNAKES: %d  ORBS EATEN: %d  (%s)",
                       info.snakeCount, info.snakeScore, info.snakeColorMode);
         std::snprintf(line6, sizeof(line6), "RMB Click: Theme Menu | LMB Orbit | Wheel Zoom");
+    } else if (info.isAquarium) {
+        std::snprintf(line5, sizeof(line5), "FISH: %d  PRED: %d  JELLY: %d  EATEN: %d (%s | %s)",
+                      info.aqFishCount, info.aqPredatorCount, info.aqJellyCount, info.aqEatenCount,
+                      info.aqNightMode ? "NIGHT" : "DAY", info.aqColorMode);
+        std::snprintf(line6, sizeof(line6), "RMB Click: Night/Day & Fish Menu | Hold RMB: Lure/Scatter");
+    } else if (info.isKaleidoscope) {
+        std::snprintf(line5, sizeof(line5), "PATTERN: %s | %d-FOLD | %s (%s)",
+                      info.kalStyleName, info.kalFolds, info.kalPaceName, info.kalColorMode);
+        std::snprintf(line6, sizeof(line6), "RMB Click: Kaleidoscope Menu | [R] New Dream | LMB Tilt 3D");
     } else {
         std::snprintf(line5, sizeof(line5), "RMB Click: Theme Menu | Hold RMB: 3D Gravity");
     }
@@ -223,14 +232,14 @@ void DX11HudRenderer::Render(ID3D11DeviceContext* ctx, int width, int height, co
     AddText(tx, ty + lineH * 1.0f, s, line2, accentR, accentG, accentB, 1.0f);
     AddText(tx, ty + lineH * 2.0f, s, line3, 0.78f, 0.88f, 1.0f, 0.92f);
     AddText(tx, ty + lineH * 3.0f, s, line4, 0.68f, 0.80f, 0.92f, 0.86f);
-    if (info.isTetris || info.isSnake) {
+    if (info.isTetris || info.isSnake || info.isAquarium || info.isKaleidoscope) {
         AddText(tx, ty + lineH * 4.0f, s, line5, 1.0f, 0.88f, 0.45f, 0.96f);
         AddText(tx, ty + lineH * 5.0f, s, line6, 0.56f, 0.72f, 0.85f, 0.80f);
     } else {
         AddText(tx, ty + lineH * 4.0f, s, line5, 0.56f, 0.72f, 0.85f, 0.80f);
     }
 
-    std::string barText = "[1-9,0,F1-F7/Space] Theme  [RMB] Menu  [C] Color  [A] Lock  [F11] Full  [H] HUD";
+    std::string barText = "[1-9,0,F1-F9/Space] Theme  [RMB] Menu  [C] Color  [A] Lock  [F11] Full  [H] HUD";
     float barScale = (width >= 1100) ? 1.5f : 1.0f;
     float barW = static_cast<float>(barText.size()) * 8.0f * barScale + 20.0f;
     if (barW < static_cast<float>(width) - 24.0f) {

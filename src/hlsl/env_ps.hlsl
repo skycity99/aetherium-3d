@@ -12,7 +12,7 @@ cbuffer EnvCB : register(b0) {
     float3 uCamUp;     float uTransition;
     float3 uPalA;      float uPulse;
     float3 uPalB;      float uQuality;
-    float3 uPalC;      float _pad0;
+    float3 uPalC;      float uEnvFlag;
     float3 uPalD;      float _pad1;
     float2 uResolution; float2 _pad2;
 };
@@ -717,6 +717,72 @@ float3 renderBlackHoleBackdrop(float3 ro, float3 rd, float t) {
     return bg + clamp(diskAccum + quasarAccum, float3(0.0, 0.0, 0.0), float3(3.4, 3.4, 3.4));
 }
 
+float3 renderAquariumBackdrop(float3 ro, float3 rd, float t) {
+    if (uEnvFlag > 0.5) {
+        // Night Deep-Sea Mode (Pure velvety black abyssal ocean so glowing fish & creatures pop)
+        float3 col = float3(0.002, 0.003, 0.008);
+        if (rd.y < -0.02) {
+            float tBot = (-8.35 - ro.y) / rd.y;
+            if (tBot > 0.0 && tBot < 110.0) {
+                float3 bp = ro + rd * tBot;
+                float dune = 0.45 * sin(bp.x * 0.22 + bp.z * 0.15) + 0.25 * cos(bp.z * 0.34 - bp.x * 0.11);
+                float n1 = fastNoise3(float3(bp.xz * 0.42 + float2(t * 0.22, -t * 0.15), t * 0.32));
+                float n2 = fastNoise3(float3(bp.xz * 0.78 - float2(t * 0.18, t * 0.24), t * 0.42));
+                float causticNet = exp(-abs(n1 + n2 * 0.55) * 11.5);
+                float3 sandDark = float3(0.004, 0.006, 0.012) * (0.7 + 0.3 * dune);
+                float3 caustWisp = float3(0.01, 0.14, 0.20) * causticNet * 0.22;
+                float fade = exp(-tBot * 0.024);
+                col = lerp(col, (sandDark + caustWisp) * fade, 0.85 * fade);
+            }
+        }
+        return col;
+    }
+
+    float vert = clamp(rd.y * 0.5 + 0.5, 0.0, 1.0);
+    float3 deepCol = float3(0.004, 0.025, 0.12);
+    float3 midCol  = float3(0.008, 0.14, 0.42);
+    float3 topCol  = float3(0.02, 0.58, 0.85);
+    float3 col = lerp(deepCol, midCol, smoothstep(0.05, 0.58, vert));
+    col = lerp(col, topCol, smoothstep(0.62, 0.98, vert));
+
+    if (rd.y > -0.35) {
+        float beamUV = rd.x * 1.4 + rd.y * 0.42 + rd.z * 0.35;
+        float r1 = pow(max(0.0, 0.5 + 0.5 * sin(beamUV * 5.2 + t * 0.65 + snoise(float3(beamUV * 2.0, t * 0.25, 1.0)))), 5.0);
+        float r2 = pow(max(0.0, 0.5 + 0.5 * cos(beamUV * 9.5 - t * 0.85)), 7.0);
+        float heightFade = smoothstep(-0.35, 0.72, rd.y);
+        float3 rayCol = evalPalette(rd.x * 0.15 + t * 0.03,
+                                    float3(0.00, 0.95, 1.00), float3(0.08, 0.46, 1.00),
+                                    float3(0.10, 1.00, 0.72), float3(0.58, 0.16, 1.00));
+        col += rayCol * (r1 * 0.24 + r2 * 0.14) * heightFade;
+    }
+
+    if (rd.y > 0.05) {
+        float tSurf = (9.2 - ro.y) / rd.y;
+        if (tSurf > 0.0 && tSurf < 95.0) {
+            float3 sp = ro + rd * tSurf;
+            float n = fbm3(float3(sp.xz * 0.28, t * 0.55));
+            float caust = pow(clamp(1.0 - abs(n) * 3.8, 0.0, 1.0), 3.0);
+            col += float3(0.18, 0.95, 1.25) * caust * 0.42 * exp(-tSurf * 0.018);
+        }
+    }
+
+    if (rd.y < -0.02) {
+        float tBot = (-8.35 - ro.y) / rd.y;
+        if (tBot > 0.0 && tBot < 110.0) {
+            float3 bp = ro + rd * tBot;
+            float dune = 0.45 * sin(bp.x * 0.22 + bp.z * 0.15) + 0.25 * cos(bp.z * 0.34 - bp.x * 0.11);
+            float n1 = fastNoise3(float3(bp.xz * 0.42 + float2(t * 0.22, -t * 0.15), t * 0.32));
+            float n2 = fastNoise3(float3(bp.xz * 0.78 - float2(t * 0.18, t * 0.24), t * 0.42));
+            float causticNet = exp(-abs(n1 + n2 * 0.55) * 9.5);
+            float3 sandBase = float3(0.02, 0.12, 0.32) * (0.7 + 0.3 * dune);
+            float3 caustCol = float3(0.06, 1.05, 1.28) * causticNet * 0.95;
+            float fade = exp(-tBot * 0.022);
+            col = lerp(col, col * 0.35 + (sandBase + caustCol) * fade, 0.85 * fade);
+        }
+    }
+    return col;
+}
+
 float3 renderTheme(int themeId, float3 ro, float3 rd, float t) {
     if (themeId == 0)  return renderTimeMachine(ro, rd, t);
     if (themeId == 1)  return renderMilkyWay(rd, t);
@@ -734,7 +800,8 @@ float3 renderTheme(int themeId, float3 ro, float3 rd, float t) {
     if (themeId == 13) return renderSynthwaveBackdrop(ro, rd, t);
     if (themeId == 14) return renderFireworksBackdrop(ro, rd, t);
     if (themeId == 15) return renderSnakeBackdrop(ro, rd, t);
-    return renderBlackHoleBackdrop(ro, rd, t);
+    if (themeId == 16) return renderBlackHoleBackdrop(ro, rd, t);
+    return renderAquariumBackdrop(ro, rd, t);
 }
 
 float4 main(PSIn i) : SV_Target {
