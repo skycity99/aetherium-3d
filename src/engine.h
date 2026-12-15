@@ -2,6 +2,7 @@
 
 #include "audio_reactive.h"
 #include "aquarium_scene.h"
+#include "garden_scene.h"
 #include "hud.h"
 #include "math3d.h"
 #include "snake_scene.h"
@@ -21,6 +22,24 @@ enum class PerfProfile {
     Eco = 0,
     Balanced = 1,
     Ultra = 2
+};
+
+enum class CameraAutoMode : int {
+    Off = 0,
+    Cinematic = 1,
+    Dynamic = 2
+};
+
+enum class CameraAutoScope : int {
+    AllThemes = 0,
+    Scenic3D = 1,
+    CoreThree = 2
+};
+
+enum class CameraAutoSpeed : int {
+    Slow = 0,
+    Normal = 1,
+    Fast = 2
 };
 
 struct GfxImpl;
@@ -71,9 +90,53 @@ struct KaleidoscopeState {
     uint32_t rngState = 0x5EED19A3u;
 };
 
+enum class FireworksStyleMode : int {
+    AllMix = 0,
+    PinwheelShow = 1,
+    SilverBlossomShow = 2,
+    StarlightShow = 3,
+    ChrysanthemumWillow = 4,
+    RomanticShapes = 5,
+    FinaleSpecials = 6
+};
+
+enum class FireworksDensity : int {
+    Standard = 0,
+    Festival = 1,
+    GrandFinale = 2
+};
+
+enum class FireworksTempo : int {
+    Slow = 0,
+    Normal = 1,
+    Rapid = 2
+};
+
+enum class FireworksColorMode : int {
+    RainbowVivid = 0,
+    GoldSilverGala = 1,
+    PaletteSync = 2
+};
+
+enum class FireworksSparkle : int {
+    Soft = 0,
+    Bright = 1,
+    HyperDiamond = 2
+};
+
+struct FireworksState {
+    FireworksStyleMode styleMode = FireworksStyleMode::AllMix;
+    FireworksDensity density = FireworksDensity::Festival;
+    FireworksTempo tempo = FireworksTempo::Normal;
+    FireworksColorMode colorMode = FireworksColorMode::RainbowVivid;
+    FireworksSparkle sparkle = FireworksSparkle::Bright;
+    float finalePulse = 0.0f;
+    float seedOffset = 0.0f;
+};
+
 class EffectsEngine {
 public:
-    static constexpr int kThemeCount = 19;
+    static constexpr int kThemeCount = 20;
     static constexpr int kPaletteCount = 8;
     static constexpr uint32_t kMinParticles = 30000;
     static constexpr uint32_t kMaxParticles = 300000;
@@ -124,6 +187,8 @@ public:
     int GetTetrisConcurrentPieces() const { return mTetris.GetConcurrentPieces(); }
     void SetTetrisColorMode(TetrisColorMode mode) { mTetris.SetColorMode(mode); }
     TetrisColorMode GetTetrisColorMode() const { return mTetris.GetColorMode(); }
+    void SetTetrisClearFxLevel(TetrisClearFxLevel lvl) { mTetris.SetClearFxLevel(lvl); }
+    TetrisClearFxLevel GetTetrisClearFxLevel() const { return mTetris.GetClearFxLevel(); }
     void TriggerTetrisOverdrive() { mTetris.TriggerOverdriveClear(); }
 
     void SetSnakeCount(int count) { mSnake.SetSnakeCount(count); }
@@ -146,6 +211,24 @@ public:
     void ToggleAquariumNightMode() { mAquarium.ToggleNightMode(); }
     void TriggerAquariumFeed() { mAquarium.TriggerFeedFrenzy(); }
 
+    // 3D Neon Fireworks Settings (Theme 15)
+    void SetFireworksStyleMode(FireworksStyleMode m) { mFireworks.styleMode = m; }
+    FireworksStyleMode GetFireworksStyleMode() const { return mFireworks.styleMode; }
+    const char* GetFireworksStyleName() const;
+    void SetFireworksDensity(FireworksDensity d) { mFireworks.density = d; }
+    FireworksDensity GetFireworksDensity() const { return mFireworks.density; }
+    int GetFireworksShellCount() const;
+    void SetFireworksTempo(FireworksTempo t) { mFireworks.tempo = t; }
+    FireworksTempo GetFireworksTempo() const { return mFireworks.tempo; }
+    const char* GetFireworksTempoName() const;
+    void SetFireworksColorMode(FireworksColorMode c) { mFireworks.colorMode = c; }
+    FireworksColorMode GetFireworksColorMode() const { return mFireworks.colorMode; }
+    const char* GetFireworksColorModeName() const;
+    void SetFireworksSparkle(FireworksSparkle s) { mFireworks.sparkle = s; }
+    FireworksSparkle GetFireworksSparkle() const { return mFireworks.sparkle; }
+    void TriggerFireworksFinale();
+    float GetFireworksFinalePulse() const { return mFireworks.finalePulse; }
+
     // Dream Kaleidoscope Settings (Theme 19)
     void SetKaleidoscopeStyle(KaleidoscopeStyle s);
     KaleidoscopeStyle GetKaleidoscopeStyle() const { return mKaleido.mode; }
@@ -162,6 +245,17 @@ public:
     const char* GetKaleidoscopeColorModeName() const;
     float GetKaleidoscopeBloomBurst() const { return mKaleido.bloomBurst; }
 
+    // Blooming Garden Settings (Theme 20)
+    void SetGardenAtmosphere(GardenAtmosphere a) { mGarden.SetAtmosphere(a); }
+    GardenAtmosphere GetGardenAtmosphere() const { return mGarden.GetAtmosphere(); }
+    void SetGardenDensity(GardenDensity d) { mGarden.SetDensity(d); }
+    GardenDensity GetGardenDensity() const { return mGarden.GetDensity(); }
+    void SetGardenWindLevel(GardenWindLevel w) { mGarden.SetWindLevel(w); }
+    GardenWindLevel GetGardenWindLevel() const { return mGarden.GetWindLevel(); }
+    void SetGardenColorMode(TetrisColorMode m) { mGarden.SetColorMode(m); }
+    TetrisColorMode GetGardenColorMode() const { return mGarden.GetColorMode(); }
+    void TriggerGardenGust() { mGarden.TriggerWindGustBloom(); }
+
     // Audio Reactive (WASAPI Loopback)
     void ToggleAudioReactive() { mAudio.SetEnabled(!mAudio.IsEnabled()); }
     bool IsAudioReactive() const { return mAudio.IsEnabled(); }
@@ -171,6 +265,19 @@ public:
     void OnOrbitDrag(float dx, float dy);
     void OnZoom(float wheelDelta);
     void OnMouseGravity(bool active, bool repulse, float normX, float normY);
+
+    // Auto Camera Director
+    void SetCameraAutoMode(CameraAutoMode mode);
+    CameraAutoMode GetCameraAutoMode() const { return mCamAutoMode; }
+    void CycleCameraAutoMode();
+    const char* GetCameraAutoModeName() const;
+    void SetCameraAutoScope(CameraAutoScope scope) { mCamAutoScope = scope; }
+    CameraAutoScope GetCameraAutoScope() const { return mCamAutoScope; }
+    void SetCameraAutoSpeed(CameraAutoSpeed speed) { mCamAutoSpeed = speed; }
+    CameraAutoSpeed GetCameraAutoSpeed() const { return mCamAutoSpeed; }
+    void NextCameraShot();
+    void ResetUserCameraOffset();
+    bool IsCameraDirectorActiveForTheme(int themeIdx) const;
 
     // Info & Verification
     bool RunSmokeTest(int& outErrorCount);
@@ -194,8 +301,12 @@ private:
                        math3d::Vec3& outUp, math3d::Mat4& outViewProj, bool dxNdc = false) const;
     void GetBlendedPalette(math3d::Vec3& a, math3d::Vec3& b, math3d::Vec3& c, math3d::Vec3& d) const;
     void UpdateProceduralParams(float dt);
+    void UpdateCameraDirector(float dt);
     void UpdateKaleidoscope(float dt);
+    void UpdateFireworks(float dt);
+    uint32_t NextEntropySeed();
     void FillKaleidoscopeBursts(math3d::Vec4 out[4]) const;
+    void FillFireworksBursts(math3d::Vec4 out[4]) const;
     float GetQualityFactor() const;
     void ComputeRenderDimensions(int& outW, int& outH) const;
 
@@ -209,7 +320,9 @@ private:
     TetrisScene mTetris;
     SnakeScene mSnake;
     AquariumScene mAquarium;
+    GardenScene mGarden;
     KaleidoscopeState mKaleido;
+    FireworksState mFireworks;
     AudioReactive mAudio;
     AudioFrame mLastAudio{};
 
@@ -252,6 +365,14 @@ private:
     float mCamDist = 15.5f;
     float mUserYawOffset = 0.0f;
     float mUserPitchOffset = 0.0f;
+    CameraAutoMode mCamAutoMode = CameraAutoMode::Cinematic;
+    CameraAutoScope mCamAutoScope = CameraAutoScope::AllThemes;
+    CameraAutoSpeed mCamAutoSpeed = CameraAutoSpeed::Normal;
+    float mCamDirectorTime = 0.0f;
+    int mCamShotPrev = 0;
+    int mCamShotCurr = 0;
+    float mCamShotBlend = 1.0f;
+    float mCamShotTimer = 0.0f;
 
     // Interactive 3D mouse gravity
     bool mMouseActive = false;

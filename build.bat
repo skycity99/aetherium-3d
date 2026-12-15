@@ -106,7 +106,7 @@ echo   [8] Build DX11 Screensaver    -^> build\scr\Aetherium3D_DX11.scr
 echo.
 echo   --- Batch / Benchmark / Tools ---
 echo   [9] Build ALL 8 Targets       (GL43 + DX11: Debug/Release/Single/SCR)
-echo   [B] Side-by-Side GPU Bench    (Compare GL43 vs DX11 ms/FPS across 19 themes)
+echo   [B] Side-by-Side GPU Bench    (Compare GL43 vs DX11 ms/FPS across 20 themes)
 echo   [R] Run Latest Built EXE
 echo   [C] Clean Build Folder
 echo   [0] Exit
@@ -232,7 +232,7 @@ if not exist "!T_OBJ!" mkdir "!T_OBJ!"
 cl /nologo /utf-8 /std:c++17 /EHsc /W4 /WX- /DUNICODE /D_UNICODE ^
     /I"%SRC_DIR%" /Fo"!T_OBJ!/" /Fd"!T_OBJ!/vc.pdb" ^
     !T_CFLAGS! ^
-    "%SRC_DIR%\main.cpp" "%SRC_DIR%\gl_loader.cpp" "%SRC_DIR%\engine_common.cpp" "%SRC_DIR%\engine.cpp" "%SRC_DIR%\hud.cpp" "%SRC_DIR%\tetris_scene.cpp" "%SRC_DIR%\snake_scene.cpp" "%SRC_DIR%\audio_reactive.cpp" "%SRC_DIR%\aquarium_scene.cpp" ^
+    "%SRC_DIR%\main.cpp" "%SRC_DIR%\gl_loader.cpp" "%SRC_DIR%\engine_common.cpp" "%SRC_DIR%\engine.cpp" "%SRC_DIR%\hud.cpp" "%SRC_DIR%\tetris_scene.cpp" "%SRC_DIR%\snake_scene.cpp" "%SRC_DIR%\audio_reactive.cpp" "%SRC_DIR%\aquarium_scene.cpp" "%SRC_DIR%\garden_scene.cpp" ^
     /Fe"!T_OUT!" ^
     /link !T_LDFLAGS! user32.lib gdi32.lib opengl32.lib dwmapi.lib shell32.lib ole32.lib
 
@@ -264,11 +264,12 @@ if errorlevel 1 (
 set "DX11_GEN=%BUILD_DIR%\dx11_gen"
 if not exist "%DX11_GEN%" mkdir "%DX11_GEN%"
 echo.
-echo [FXC] Precompiling 16 HLSL SM 5.0 shaders into "%DX11_GEN%" ...
+echo [FXC] Precompiling 19 HLSL SM 5.0 shaders into "%DX11_GEN%" ...
 
 call :fxc_compile vs_5_0 main         g_vsFullscreen   fullscreen_vs.hlsl  vs_fullscreen.h   || exit /b 1
 call :fxc_compile ps_5_0 main         g_psEnv          env_ps.hlsl         ps_env.h          || exit /b 1
 call :fxc_compile ps_5_0 main         g_psKaleidoscope kaleidoscope_ps.hlsl ps_kaleidoscope.h || exit /b 1
+call :fxc_compile ps_5_0 main         g_psGardenBg     garden_bg_ps.hlsl   ps_garden_bg.h    || exit /b 1
 call :fxc_compile cs_5_0 main         g_csParticle   particle_cs.hlsl   cs_particle.h   || exit /b 1
 call :fxc_compile vs_5_0 VSMain       g_vsParticle   particle.hlsl      vs_particle.h   || exit /b 1
 call :fxc_compile ps_5_0 PSMain       g_psParticle   particle.hlsl      ps_particle.h   || exit /b 1
@@ -276,6 +277,8 @@ call :fxc_compile vs_5_0 VSMain       g_vsCube       cube.hlsl          vs_cube.
 call :fxc_compile ps_5_0 PSMain       g_psCube       cube.hlsl          ps_cube.h       || exit /b 1
 call :fxc_compile vs_5_0 VSMain       g_vsAquarium   aquarium.hlsl      vs_aquarium.h   || exit /b 1
 call :fxc_compile ps_5_0 PSMain       g_psAquarium   aquarium.hlsl      ps_aquarium.h   || exit /b 1
+call :fxc_compile vs_5_0 VSMain       g_vsGarden     garden.hlsl        vs_garden.h     || exit /b 1
+call :fxc_compile ps_5_0 PSMain       g_psGarden     garden.hlsl        ps_garden.h     || exit /b 1
 call :fxc_compile ps_5_0 PSTrailDecay g_psTrailDecay post.hlsl          ps_trail_decay.h || exit /b 1
 call :fxc_compile ps_5_0 PSBrightExtract g_psBright  post.hlsl          ps_bright.h     || exit /b 1
 call :fxc_compile ps_5_0 PSBlur       g_psBlur       post.hlsl          ps_blur.h       || exit /b 1
@@ -284,7 +287,7 @@ call :fxc_compile vs_5_0 VSMain       g_vsHud        hud.hlsl           vs_hud.h
 call :fxc_compile ps_5_0 PSMain       g_psHud        hud.hlsl           ps_hud.h        || exit /b 1
 
 set "DX11_SHADERS_BUILT=1"
-echo [FXC] All 16 DX11 shader headers ready.
+echo [FXC] All 19 DX11 shader headers ready.
 exit /b 0
 
 :compile_dx11
@@ -311,7 +314,7 @@ if not exist "!T_OBJ!" mkdir "!T_OBJ!"
 cl /nologo /utf-8 /std:c++17 /EHsc /W4 /WX- /DUNICODE /D_UNICODE /DAETHERIUM_DX11 ^
     /I"%SRC_DIR%" /I"%BUILD_DIR%" /Fo"!T_OBJ!/" /Fd"!T_OBJ!/vc.pdb" ^
     !T_CFLAGS! ^
-    "%SRC_DIR%\main.cpp" "%SRC_DIR%\engine_common.cpp" "%SRC_DIR%\dx11_engine.cpp" "%SRC_DIR%\dx11_hud.cpp" "%SRC_DIR%\tetris_scene.cpp" "%SRC_DIR%\snake_scene.cpp" "%SRC_DIR%\audio_reactive.cpp" "%SRC_DIR%\aquarium_scene.cpp" ^
+    "%SRC_DIR%\main.cpp" "%SRC_DIR%\engine_common.cpp" "%SRC_DIR%\dx11_engine.cpp" "%SRC_DIR%\dx11_hud.cpp" "%SRC_DIR%\tetris_scene.cpp" "%SRC_DIR%\snake_scene.cpp" "%SRC_DIR%\audio_reactive.cpp" "%SRC_DIR%\aquarium_scene.cpp" "%SRC_DIR%\garden_scene.cpp" ^
     /Fe"!T_OUT!" ^
     /link !T_LDFLAGS! user32.lib gdi32.lib d3d11.lib dxgi.lib dwmapi.lib shell32.lib ole32.lib
 
@@ -389,13 +392,13 @@ if not exist "%BUILD_DIR%\debug\Aetherium3D_DX11_d.exe" (
 )
 echo.
 echo ============================================================================
-echo [Benchmark 1/2] OpenGL 4.3 GPU Smoke Test + Frame Timings (19 Themes)
+echo [Benchmark 1/2] OpenGL 4.3 GPU Smoke Test + Frame Timings (20 Themes)
 echo ============================================================================
 "%BUILD_DIR%\debug\Aetherium3D_GL_d.exe" --smoke-test
 if errorlevel 1 exit /b 1
 echo.
 echo ============================================================================
-echo [Benchmark 2/2] DirectX 11 GPU Smoke Test + Frame Timings (19 Themes)
+echo [Benchmark 2/2] DirectX 11 GPU Smoke Test + Frame Timings (20 Themes)
 echo ============================================================================
 "%BUILD_DIR%\debug\Aetherium3D_DX11_d.exe" --smoke-test
 exit /b %errorlevel%

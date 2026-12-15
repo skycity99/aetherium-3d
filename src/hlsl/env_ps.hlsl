@@ -277,6 +277,12 @@ float3 renderTetrisBackdrop(float3 ro, float3 rd, float t) {
         float glow = exp(-length(rd - sdir) * 42.0);
         col += evalPalette(sr.y + t * 0.03, uPalA, uPalB, uPalC, uPalD) * glow * 0.65;
     }
+    float burstGlow = 0.0;
+    for (int bi = 0; bi < 4; ++bi) {
+        if (uClearBursts[bi].y < 0.9 && uClearBursts[bi].z > 1.15) {
+            burstGlow = max(burstGlow, (1.0 - uClearBursts[bi].y / 0.9) * clamp(uClearBursts[bi].z - 1.15, 0.0, 1.0));
+        }
+    }
     if (abs(rd.y) > 0.03) {
         float planeY = (rd.y < 0.0) ? -11.5 : 11.5;
         float tHit = (planeY - ro.y) / rd.y;
@@ -287,7 +293,7 @@ float3 renderTetrisBackdrop(float3 ro, float3 rd, float t) {
             float lineVal = exp(-min(grid.x, grid.y) * 26.0);
             float3 gc = evalPalette(length(hp.xz) * 0.03 - t * 0.06, uPalA, uPalB, uPalC, uPalD);
             float fade = exp(-tHit * 0.025);
-            col += gc * lineVal * 0.42 * fade;
+            col += gc * lineVal * (0.42 + burstGlow * 0.55) * fade;
         }
     }
     if (rd.z < -0.05) {
@@ -295,7 +301,7 @@ float3 renderTetrisBackdrop(float3 ro, float3 rd, float t) {
         if (tBack > 0.0 && tBack < 120.0) {
             float3 bp = ro + rd * tBack;
             float2 bgrid = abs(frac(bp.xy) - 0.5);
-            float bline = exp(-min(bgrid.x, bgrid.y) * 32.0) * 0.16;
+            float bline = exp(-min(bgrid.x, bgrid.y) * 32.0) * (0.16 + burstGlow * 0.25);
             float3 bc = evalPalette(bp.y * 0.04 + t * 0.05, uPalA, uPalB, uPalC, uPalD);
             col += bc * bline * smoothstep(26.0, 12.0, abs(bp.x)) * smoothstep(15.0, 8.0, abs(bp.y));
             for (int i = 0; i < 4; ++i) {
@@ -304,8 +310,12 @@ float3 renderTetrisBackdrop(float3 ro, float3 rd, float t) {
                 if (age < 1.2 && inten > 0.05) {
                     float dy = abs(bp.y - uClearBursts[i].x);
                     float wave = exp(-abs(dy - age * 14.0) * 3.5) * (1.0 - age / 1.2) * inten;
+                    float extraFx = clamp((inten - 1.15) * 1.1, 0.0, 1.0);
+                    float distR = length(float2(bp.x * 0.45, dy));
+                    float waveRing = exp(-abs(distR - age * 16.0) * 2.2) * (1.0 - age / 1.2) * extraFx * 0.75;
+                    float coreFlash = exp(-dy * 2.2) * exp(-age * 6.5) * extraFx * 0.95;
                     float3 wc = evalPalette(uClearBursts[i].w + age * 0.6, uPalA, uPalB, uPalC, uPalD) + float3(0.35, 0.35, 0.35);
-                    col += wc * wave * 0.95;
+                    col += wc * (wave * 0.95 + waveRing + coreFlash);
                 }
             }
         }
@@ -573,22 +583,26 @@ float3 renderFireworksBackdrop(float3 ro, float3 rd, float t) {
         }
     }
 
-    // 6 Synchronized atmospheric sky illumination flashes from bursting aerial shells
-    for (int f = 0; f < 6; ++f) {
+    // 12 Synchronized atmospheric sky illumination flashes from grand festival aerial shells
+    float tempoMul = (uClearBursts[0].z > 0.1) ? uClearBursts[0].z : 1.0;
+    float finaleBoost = uClearBursts[0].w;
+    float seedOff = uClearBursts[1].z;
+    float ft = t * tempoMul;
+    for (int f = 0; f < 12; ++f) {
         float ff = float(f);
-        float cyc = 2.0 + hash11(ff * 9.7) * 0.8;
-        float lt = glmod(t + ff * 0.61, cyc);
-        float bid = floor((t + ff * 0.61) / cyc);
-        if (lt > 0.45) {
-            float bt = (lt - 0.45) / (cyc - 0.45);
-            float3 origin = float3((hash11(bid * 13.7 + ff) - 0.5) * 26.0,
-                                   1.5 + hash11(bid * 29.1 + ff) * 8.5,
-                                   (hash11(bid * 41.3 + ff) - 0.5) * 14.0);
+        float cyc = 2.1 + hash11(ff * 9.7 + seedOff) * 1.1;
+        float lt = glmod(ft + ff * 0.43 + seedOff * 1.3, cyc);
+        float bid = floor((ft + ff * 0.43 + seedOff * 1.3) / cyc);
+        if (lt > 0.42) {
+            float bt = (lt - 0.42) / (cyc - 0.42);
+            float3 origin = float3((hash11(bid * 13.7 + ff + seedOff) - 0.5) * 30.0,
+                                   0.0 + hash11(bid * 29.1 + ff + seedOff) * 12.5,
+                                   (hash11(bid * 41.3 + ff + seedOff) - 0.5) * 20.0 - 2.0);
             float3 bDir = normalize(origin - ro);
             float align = max(0.0, dot(rd, bDir));
-            float flashGlow = pow(align, 7.0) * exp(-bt * 4.5);
-            float3 fCol = evalPalette(ff * 0.19 + bid * 0.27 + t * 0.05, uPalA, uPalB, uPalC, uPalD);
-            col += fCol * flashGlow * 0.45;
+            float flashGlow = pow(align, 7.5) * exp(-bt * 4.2);
+            float3 fCol = evalPalette(ff * 0.17 + bid * 0.27 + t * 0.05, uPalA, uPalB, uPalC, uPalD);
+            col += fCol * flashGlow * (0.36 + 0.28 * finaleBoost);
         }
     }
 

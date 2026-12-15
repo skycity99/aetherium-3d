@@ -528,103 +528,229 @@ void computeSynthwave(uint id, inout float3 pos, inout float3 vel, inout float e
     }
 }
 
-void computeFireworks(uint id, inout float3 pos, inout float3 vel, inout float energy, float4 seedData, float4 extra) {
-    float t = uTime;
-    float fwIdx = floor(extra.z * 24.0);
-    float cycleTime = 1.85 + hash11(fwIdx * 5.3) * 1.05;
-    float localT = glmod(t + fwIdx * 0.53, cycleTime);
-    float burstId = floor((t + fwIdx * 0.53) / cycleTime);
-    float3 launchOrigin = float3((hash11(burstId * 13.7 + fwIdx) - 0.5) * 28.0,
-                                 0.5 + hash11(burstId * 29.1 + fwIdx) * 10.5,
-                                 (hash11(burstId * 41.3 + fwIdx) - 0.5) * 16.0);
-    float launchDur = 0.45;
-    int morph = int(fwIdx) & 7;
+void computeFireworks(uint id, inout float3 pos, inout float3 vel, inout float energy,
+                      float4 seedData, float4 extra, inout float fwTag, inout float fwAux) {
+    float shellCount  = (uClearBursts[0].x > 1.0) ? uClearBursts[0].x : 44.0;
+    int   styleMode   = int(uClearBursts[0].y + 0.5);
+    float tempoMul    = (uClearBursts[0].z > 0.1) ? uClearBursts[0].z : 1.0;
+    float finaleBoost = uClearBursts[0].w;
+    float sparkleMul  = (uClearBursts[1].x > 0.1) ? uClearBursts[1].x : 1.0;
+    int   colorMode   = int(uClearBursts[1].y + 0.5);
+    float seedOff     = uClearBursts[1].z;
+
+    float t = uTime * tempoMul;
+    float fwIdx = floor(extra.z * shellCount);
+    float cycleTime = 2.15 + hash11(fwIdx * 5.3 + seedOff) * 1.15;
+    float timeShift = fwIdx * 0.41 + seedOff * 1.3;
+    float localT = glmod(t + timeShift, cycleTime);
+    float burstId = floor((t + timeShift) / cycleTime);
+    float3 launchOrigin = float3(
+        (hash11(burstId * 13.7 + fwIdx + seedOff) - 0.5) * 32.0,
+        -0.5 + hash11(burstId * 29.1 + fwIdx + seedOff) * 13.5,
+        (hash11(burstId * 41.3 + fwIdx + seedOff) - 0.5) * 22.0 - 2.0
+    );
+    float launchDur = 0.42;
+
+    int hIdx = int(fwIdx) + int(burstId) * 5 + int(seedOff * 7.0);
+    int morph = 0;
+    if (styleMode == 1) {
+        int m4 = int(fwIdx) & 3;
+        morph = (m4 < 3) ? 4 : (((int(burstId) & 1) == 0) ? 5 : 6);
+    } else if (styleMode == 2) {
+        int m4 = int(fwIdx) & 3;
+        morph = (m4 < 3) ? 5 : (((int(burstId) & 1) == 0) ? 6 : 1);
+    } else if (styleMode == 3) {
+        int m4 = int(fwIdx) & 3;
+        morph = (m4 < 3) ? 6 : (((int(burstId) & 1) == 0) ? 5 : 11);
+    } else if (styleMode == 4) {
+        int m3 = ((hIdx % 3) + 3) % 3;
+        morph = (m3 == 0) ? 0 : ((m3 == 1) ? 1 : 8);
+    } else if (styleMode == 5) {
+        int m3 = ((hIdx % 3) + 3) % 3;
+        morph = (m3 == 0) ? 3 : ((m3 == 1) ? 10 : 2);
+    } else if (styleMode == 6) {
+        int m3 = ((hIdx % 3) + 3) % 3;
+        morph = (m3 == 0) ? 7 : ((m3 == 1) ? 9 : 11);
+    } else {
+        morph = ((hIdx % 12) + 12) % 12;
+    }
+
+    // Tilted 3D wheel basis for Spinning Pinwheel (morph == 4) & Silver Blossom (morph == 5)
+    float yawW = hash11(burstId * 17.3 + fwIdx + seedOff) * TAU;
+    float pitchW = (hash11(burstId * 23.1 + fwIdx + seedOff) - 0.5) * 1.15;
+    float3 wAxis = normalize(float3(sin(yawW) * sin(pitchW), cos(pitchW), cos(yawW) * sin(pitchW)) + float3(0.0, 1e-4, 0.0));
+    float3 wU = normalize(cross(wAxis, (abs(wAxis.y) > 0.9) ? float3(1.0, 0.0, 0.0) : float3(0.0, 1.0, 0.0)));
+    float3 wV = cross(wAxis, wU);
+
+    float sparkleFlash = 0.0;
 
     if (localT < launchDur) {
         float u = localT / launchDur;
-        float3 rPos = float3(launchOrigin.x, lerp(-6.5, launchOrigin.y, 1.0 - (1.0 - u) * (1.0 - u)), launchOrigin.z);
+        float3 rPos = float3(launchOrigin.x, lerp(-7.0, launchOrigin.y, 1.0 - (1.0 - u) * (1.0 - u)), launchOrigin.z);
         pos = rPos + (hash31(seedData.w * 31.0 + t) - 0.5) * 0.35;
-        vel = float3(0.0, 13.0 * (1.0 - u), 0.0);
-        energy = 1.05;
+        vel = float3(0.0, 14.0 * (1.0 - u), 0.0);
+        energy = 1.15 + finaleBoost * 0.45;
+        sparkleFlash = 0.25 * sparkleMul;
     } else {
         float bt = localT - launchDur;
         if (bt < uDt * 1.8) {
-            float3 dir = normalize(hash31(seedData.w * 97.0 + burstId) - 0.5);
-            float spd = 8.0 + extra.y * 7.5;
+            float3 dir = normalize(hash31(seedData.w * 97.0 + burstId + seedOff) - 0.5);
+            float spd = 8.2 + extra.y * 7.8;
             if (morph == 0) {
                 // 0: Dual-Layer Chrysanthemum
-                spd = (extra.y < 0.42) ? (4.8 + extra.y * 6.0) : (9.0 + extra.y * 6.5);
+                spd = (extra.y < 0.42) ? (5.0 + extra.y * 6.5) : (9.6 + extra.y * 7.0);
             } else if (morph == 1) {
-                // 1: Weeping Willow (wide drooping golden trails)
-                spd = 6.5 + extra.y * 5.8;
+                // 1: Golden Weeping Willow
+                spd = 6.8 + extra.y * 6.2;
             } else if (morph == 2) {
                 // 2: Double Tilted Saturn Rings + Central Core
                 if (extra.y < 0.30) {
-                    spd = 4.5 + extra.y * 8.0;
+                    spd = 4.6 + extra.y * 8.2;
                 } else {
                     float a = extra.x * TAU;
                     dir = float3(cos(a), sin(a) * 0.35, sin(a));
                     if (extra.y > 0.65) dir = float3(cos(a) * 0.45, sin(a), sin(a) * 0.85);
                     dir = normalize(dir);
-                    spd = 9.5 + hash11(burstId * 3.7) * 2.5;
+                    spd = 10.2 + hash11(burstId * 3.7) * 2.8;
                 }
             } else if (morph == 3) {
                 // 3: 3D Giant Neon Heart
                 float a = extra.x * TAU;
-                float hx = 16.0 * pow(sin(a), 3.0);
+                float sA = sin(a);
+                float hx = 16.0 * (sA * sA * sA);
                 float hy = 13.0 * cos(a) - 5.0 * cos(2.0 * a) - 2.0 * cos(3.0 * a) - cos(4.0 * a);
-                float3 hDir = float3(hx, hy, (seedData.w - 0.5) * 4.0) * 0.065;
-                float tilt = (hash11(burstId * 11.1 + fwIdx) - 0.5) * 1.2;
-                hDir.xz = rot2mul(tilt, hDir.xz);
+                float3 hDir = float3(hx, hy, (seedData.w - 0.5) * 4.0) * 0.068;
+                hDir.xz = rot2mul(yawW * 0.4, hDir.xz);
                 dir = hDir;
-                spd = 7.5 + extra.y * 1.8;
+                spd = 7.8 + extra.y * 2.0;
             } else if (morph == 4) {
-                // 4: Swirling Spiral Pinwheel
-                float a = extra.x * TAU;
-                dir = normalize(float3(cos(a), (seedData.w - 0.5) * 0.45, sin(a)));
-                spd = 8.5 + extra.y * 6.0;
+                // 4: Spinning Pinwheel / Catherine Wheel (6 spiraling fire spokes)
+                float arm = floor(extra.x * 6.0);
+                float a = arm * (TAU / 6.0) + extra.y * 0.45;
+                float3 rad = wU * cos(a) + wV * sin(a);
+                float3 tanDir = cross(wAxis, rad);
+                dir = normalize(rad * 0.55 + tanDir * 1.15 + wAxis * ((seedData.w - 0.5) * 0.14));
+                spd = 7.5 + extra.y * 6.5;
             } else if (morph == 5) {
-                // 5: 5-Point Star / Blazing Flower
+                // 5: Silver Blossom Bloom (8-petal 3D lotus flower + glowing silver core)
                 float a = extra.x * TAU;
-                float starMod = 0.52 + 0.72 * pow(abs(cos(2.5 * a)), 2.0);
-                float3 starV = float3(cos(a) * starMod, sin(a) * starMod, (seedData.w - 0.5) * 0.35);
-                starV.xz = rot2mul(hash11(burstId * 7.3) * 1.4, starV.xz);
-                dir = starV;
-                spd = 9.0 + extra.y * 3.0;
+                float c4 = abs(cos(4.0 * a));
+                if (extra.y < 0.28) {
+                    dir = normalize(hash31(seedData.w * 71.0 + burstId) - 0.5);
+                    spd = 3.5 + extra.y * 9.0;
+                } else {
+                    float rPet = 0.42 + 0.72 * pow(c4, 1.5);
+                    float3 pVec = (wU * cos(a) + wV * sin(a)) * rPet + wAxis * (0.28 * rPet + (seedData.w - 0.5) * 0.15);
+                    dir = normalize(pVec);
+                    spd = 8.0 + rPet * 4.8;
+                }
             } else if (morph == 6) {
-                // 6: Two-Stage Crossette Sub-Shells
-                spd = 8.5 + extra.y * 4.5;
-            } else {
-                // 7: 9-Frond Fan Palm Finale
+                // 6: Starlight Twinkle / Diamond Strobe Cloud
+                if (extra.y < 0.40) {
+                    float a = extra.x * TAU;
+                    float starMod = 0.46 + 0.78 * pow(abs(cos(2.5 * a)), 2.0);
+                    float3 starV = (wU * cos(a) + wV * sin(a)) * starMod + wAxis * ((seedData.w - 0.5) * 0.28);
+                    dir = starV;
+                    spd = 8.6 + extra.y * 3.8;
+                } else {
+                    spd = 7.5 + extra.y * 9.0;
+                }
+            } else if (morph == 7) {
+                // 7: Two-Stage Crossette Sub-Shells
+                spd = 8.8 + extra.y * 4.8;
+            } else if (morph == 8) {
+                // 8: 9-Frond Royal Palm
                 float branch = floor(extra.x * 9.0);
                 float bAng = branch * (TAU / 9.0) + burstId * 1.7;
                 float pitch = 0.35 + 0.55 * hash11(branch * 5.7 + burstId);
                 dir = normalize(float3(cos(bAng) * cos(pitch), sin(pitch), sin(bAng) * cos(pitch))
                                 + (hash31(seedData.w * 61.0 + t) - 0.5) * 0.16);
-                spd = 7.5 + extra.y * 8.5;
+                spd = 7.8 + extra.y * 8.8;
+            } else if (morph == 9) {
+                // 9: 3D Double Helix Spiral
+                float strand = (extra.x < 0.5) ? 0.0 : PI;
+                float hPhase = extra.y * TAU * 2.5 + strand;
+                float3 hx = (wU * cos(hPhase) + wV * sin(hPhase)) * 0.65 + wAxis * ((extra.y - 0.5) * 1.35);
+                dir = normalize(hx);
+                spd = 8.2 + extra.y * 5.5;
+            } else if (morph == 10) {
+                // 10: 3D Butterfly Burst
+                float a = extra.x * TAU;
+                float sB = sin(a * 0.083333);
+                float rB = exp(cos(a)) - 2.0 * cos(4.0 * a) + (sB * sB * sB * sB * sB);
+                float3 bVec = wU * (sin(a) * rB * 0.34) + wV * (cos(a) * rB * 0.34) + wAxis * ((seedData.w - 0.5) * 0.22);
+                dir = bVec;
+                spd = 5.4 + extra.y * 1.4;
+            } else {
+                // 11: Grand Brocade Crown & Peony Core
+                if (extra.y < 0.35) {
+                    spd = 4.2 + extra.y * 8.0;
+                } else {
+                    float a = extra.x * TAU;
+                    float ringP = (seedData.w - 0.5) * 0.55;
+                    dir = normalize(wU * cos(a) + wV * sin(a) + wAxis * ringP);
+                    spd = 10.6 + seedData.w * 3.6;
+                }
             }
             pos = launchOrigin;
             vel = dir * spd;
         } else {
-            // Morph 6 mid-air secondary Crossette re-detonation!
-            if (morph == 6 && bt > 0.40 && bt < 0.40 + uDt * 2.0) {
-                float3 subDir = normalize(hash31(seedData.w * 149.0 + floor(t * 20.0)) - 0.5);
-                vel = vel * 0.35 + subDir * (6.5 + extra.y * 5.0);
-            }
-            // Morph 4 tangential vortex curl
+            // Spinning Pinwheel continuous hub emission along 6 rotating fire arms
             if (morph == 4) {
-                float3 swirl = cross(normalize(vel + float3(1e-5, 1e-5, 1e-5)), float3(0.0, 1.0, 0.0));
-                vel += swirl * (14.0 * uDt);
+                float emitTime = extra.y * 1.30;
+                if (bt > emitTime && bt < emitTime + uDt * 1.8) {
+                    float arm = floor(extra.x * 6.0);
+                    float hubAng = bt * 9.5 + arm * (TAU / 6.0);
+                    float3 rad = wU * cos(hubAng) + wV * sin(hubAng);
+                    float3 tanDir = cross(wAxis, rad);
+                    pos = launchOrigin + rad * 0.45;
+                    vel = normalize(rad * 0.45 + tanDir * 1.25 + wAxis * ((seedData.w - 0.5) * 0.12)) * (9.5 + seedData.w * 4.5);
+                } else {
+                    float3 swirl = cross(wAxis, normalize(vel + float3(1e-5, 1e-5, 1e-5)));
+                    vel += swirl * (16.5 * uDt);
+                }
             }
-            float drag = (morph == 1 || morph == 7) ? 0.952 : 0.968;
-            float grav = (morph == 1) ? -5.8 : -4.4;
+            // Silver Blossom secondary open-petal bloom
+            if (morph == 5 && bt > 0.42 && bt < 0.42 + uDt * 1.8 && extra.y >= 0.28) {
+                float3 bloomSpread = normalize(vel + float3(1e-5, 1e-5, 1e-5));
+                float3 sidePert = normalize(hash31(seedData.w * 113.0 + burstId) - 0.5);
+                vel = bloomSpread * 5.8 + sidePert * 4.2 + wAxis * 1.6;
+            }
+            // Crossette mid-air secondary sub-shells
+            if (morph == 7 && bt > 0.40 && bt < 0.40 + uDt * 2.0) {
+                float3 subDir = normalize(hash31(seedData.w * 149.0 + floor(t * 20.0)) - 0.5);
+                vel = vel * 0.35 + subDir * (6.8 + extra.y * 5.2);
+            }
+            // Double Helix axial twist
+            if (morph == 9) {
+                float3 tw = cross(wAxis, normalize(vel + float3(1e-5, 1e-5, 1e-5)));
+                vel += tw * (11.0 * uDt);
+            }
+
+            float drag = (morph == 6) ? 0.932 : ((morph == 1 || morph == 8 || morph == 11) ? 0.952 : 0.968);
+            float grav = (morph == 6) ? -1.4 : ((morph == 1 || morph == 11) ? -5.8 : -4.2);
             vel = vel * drag + float3(0.0, grav, 0.0) * uDt;
             pos += vel * uDt;
         }
+
         float lifeNorm = clamp(1.0 - bt / (cycleTime - launchDur), 0.0, 1.0);
-        float strobe = (morph == 6 && bt > 0.42) ? (0.45 + 0.75 * hash11(seedData.w * 73.0 + floor(t * 28.0))) : 1.0;
-        energy = (0.48 + 1.08 * lifeNorm) * strobe;
+        float twWave = sin(t * (14.0 + seedData.w * 18.0) + seedData.w * 60.0 + bt * 5.0);
+        if (morph == 6) {
+            sparkleFlash = (0.35 + 0.65 * pow(max(0.0, twWave), 3.0)) * sparkleMul;
+        } else if (morph == 5 || morph == 11) {
+            sparkleFlash = (0.20 + 0.55 * pow(max(0.0, twWave), 4.0)) * sparkleMul * lifeNorm;
+        } else {
+            sparkleFlash = 0.25 * pow(max(0.0, twWave), 5.0) * sparkleMul * lifeNorm;
+        }
+        float strobe = ((morph == 6 || morph == 7) && bt > 0.36)
+                     ? (0.45 + 0.85 * pow(max(0.0, twWave), 2.0) * min(sparkleMul, 1.35))
+                     : 1.0;
+        energy = (0.52 + 1.15 * lifeNorm + finaleBoost * 0.35 + sparkleFlash * 0.45) * strobe;
     }
+
+    float shellHue = frac(fwIdx * 0.173 + burstId * 0.317 + seedOff * 0.11);
+    fwTag = float(morph) + clamp(shellHue, 0.0, 0.99);
+    fwAux = float(colorMode) + clamp(sparkleFlash, 0.0, 0.94);
 }
 
 void computeSnakeParticles(uint id, inout float3 pos, inout float3 vel, inout float energy, float4 seedData, float4 extra) {
@@ -799,6 +925,32 @@ void computeKaleidoscope(uint id, inout float3 pos, inout float3 vel, inout floa
     }
 }
 
+void computeGardenParticles(uint id, inout float3 pos, inout float3 vel, inout float energy, float4 seedData, float4 extra) {
+    float t = uTime;
+    float role = seedData.z;
+    float rnd = seedData.w;
+    float2 wind = uClearBursts[0].xy;
+    float gust = clamp(uClearBursts[0].z, 0.2, 2.5);
+
+    if (role < 0.65) {
+        float3 c = curlNoise(pos * 0.22 + float3(t * 0.18, 0.0, -t * 0.14));
+        float3 windVel = float3(wind.x * 3.2 + c.x * 1.8, 0.35 * sin(t * 1.6 + rnd * 12.0) + c.y * 0.8, wind.y * 2.8 + c.z * 1.8);
+        vel = lerp(vel, windVel * (0.65 + 0.45 * gust), clamp(uDt * 4.0, 0.0, 1.0));
+        pos += vel * uDt;
+        if (abs(pos.x) > 26.0 || pos.y < -7.5 || pos.y > 11.5 || pos.z < -22.0 || pos.z > 10.5) {
+            pos = float3(-sign(wind.x + 0.1) * 24.0 + (extra.x - 0.5) * 16.0, -5.8 + extra.y * 15.0, -18.0 + rnd * 26.5);
+        }
+        energy = 0.55 + 0.45 * sin(t * 3.5 + rnd * 16.0);
+    } else {
+        float ang = extra.x * TAU + t * (0.35 + rnd * 0.25);
+        float r = 3.0 + extra.y * 20.0;
+        float3 tgt = float3(cos(ang) * r + wind.x * 1.4, -4.8 + abs(sin(t * 0.7 + rnd * 9.0)) * 9.8, sin(ang) * r * 0.65 - 4.0);
+        vel = (tgt - pos) * 2.2;
+        pos += vel * uDt;
+        energy = 0.62 + 0.48 * sin(t * 4.2 + rnd * 22.0);
+    }
+}
+
 [numthreads(256, 1, 1)]
 void main(uint3 gid : SV_DispatchThreadID) {
     uint id = gid.x;
@@ -808,6 +960,8 @@ void main(uint3 gid : SV_DispatchThreadID) {
     float3 pos = p.posLife.xyz;
     float3 vel = p.velSize.xyz;
     float energy = p.colorSeed.y;
+    float fwTag = p.extra.w;
+    float fwAux = p.posLife.w;
 
     if (uTheme == 0)       computeTimeMachine(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 1)  computeMilkyWay(id, pos, vel, energy, p.colorSeed, p.extra);
@@ -823,11 +977,12 @@ void main(uint3 gid : SV_DispatchThreadID) {
     else if (uTheme == 11) computeBoids(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 12) computeMatrix(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 13) computeSynthwave(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 14) computeFireworks(id, pos, vel, energy, p.colorSeed, p.extra);
+    else if (uTheme == 14) computeFireworks(id, pos, vel, energy, p.colorSeed, p.extra, fwTag, fwAux);
     else if (uTheme == 15) computeSnakeParticles(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 16) computeBlackHole(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 17) computeAquariumParticles(id, pos, vel, energy, p.colorSeed, p.extra);
-    else                   computeKaleidoscope(id, pos, vel, energy, p.colorSeed, p.extra);
+    else if (uTheme == 18) computeKaleidoscope(id, pos, vel, energy, p.colorSeed, p.extra);
+    else                   computeGardenParticles(id, pos, vel, energy, p.colorSeed, p.extra);
 
     if (abs(uMouseWorld.w) > 0.01) {
         float3 toMouse = uMouseWorld.xyz - pos;
@@ -848,5 +1003,9 @@ void main(uint3 gid : SV_DispatchThreadID) {
     p.posLife.xyz = pos;
     p.velSize.xyz = vel;
     p.colorSeed.y = energy;
+    if (uTheme == 14) {
+        p.extra.w = fwTag;
+        p.posLife.w = fwAux;
+    }
     particles[id] = p;
 }

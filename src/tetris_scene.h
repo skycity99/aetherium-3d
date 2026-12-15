@@ -10,6 +10,13 @@ enum class TetrisColorMode {
     HybridBlend = 2
 };
 
+enum class TetrisClearFxLevel : int {
+    Classic = 0,   // Original clean & crisp clear FX (Default)
+    Enhanced = 1,  // Moderate shake & brighter bursts
+    Strong = 2,    // Strong impact shake & multi-layer lasers
+    Overdrive = 3  // Maximum quake, 1500 shards & full plasma pillars
+};
+
 // Strictly vec4-aligned (64 bytes) matching std430 GLSL SSBO layout
 struct TetrisCubeInstance {
     float posAlpha[4];   // xyz = world center, w = alpha
@@ -44,6 +51,10 @@ public:
     void SetColorMode(TetrisColorMode mode) { mColorMode = mode; }
     TetrisColorMode GetColorMode() const { return mColorMode; }
     const char* GetColorModeName() const;
+
+    void SetClearFxLevel(TetrisClearFxLevel lvl) { mClearFxLevel = lvl; }
+    TetrisClearFxLevel GetClearFxLevel() const { return mClearFxLevel; }
+    const char* GetClearFxLevelName() const;
 
     void Mutate(uint32_t seed);
     void TriggerOverdriveClear();
@@ -136,6 +147,7 @@ private:
 
     int mConcurrentPieces = 6; // Default 6 (user-configurable 3..8)
     TetrisColorMode mColorMode = TetrisColorMode::HybridBlend;
+    TetrisClearFxLevel mClearFxLevel = TetrisClearFxLevel::Classic;
     float mSpawnCooldown = 0.0f;
     float mSpeedScale = 1.0f;
     float mColorPhase = 0.0f;

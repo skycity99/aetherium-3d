@@ -4,6 +4,7 @@
 #include "shaders_extra.h"
 #include "shaders_aquarium.h"
 #include "shaders_kaleidoscope.h"
+#include "shaders_garden.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -131,11 +132,13 @@ struct GfxImpl {
     GLuint progComposite = 0;
     GLuint progTetrisCube = 0;
     GLuint progAquarium = 0;
+    GLuint progGarden = 0;
 
     GLuint emptyVao = 0;
     GLuint particleSsbo = 0;
     GLuint tetrisSsbo = 0;
     GLuint aquariumSsbo = 0;
+    GLuint gardenSsbo = 0;
 
     RenderTarget rtScene;
     GLuint sceneDepthTex = 0;
@@ -227,9 +230,9 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
             shaders::kGLSLHeader, shaders::kCommonGLSL_A, shaders::kCommonGLSL_B,
             shaders::kEnvironmentFS_Part1, shaders::kEnvironmentFS_Part2,
             shaders::kEnvironmentFS_Part3A, shaders::kEnvironmentFS_Part3B,
-            shaders::kEnvironmentFS_Part3C
+            shaders::kEnvironmentFS_Part3C, shaders::kEnvironmentFS_Part3D
         };
-        mGfx->progEnv = BuildFullscreenProgram(fsParts, 8, "Environment", outError);
+        mGfx->progEnv = BuildFullscreenProgram(fsParts, 9, "Environment", outError);
         if (!mGfx->progEnv) { Shutdown(); return false; }
     }
     {
@@ -237,9 +240,9 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
             shaders::kGLSLHeader, shaders::kCommonGLSL_A, shaders::kCommonGLSL_B,
             shaders::kParticleCS_Part1, shaders::kParticleCS_Part2, shaders::kParticleCS_Part3,
             shaders::kParticleCS_Part4A, shaders::kParticleCS_Part4B,
-            shaders::kParticleCS_Part4C
+            shaders::kParticleCS_Fireworks, shaders::kParticleCS_Part4C
         };
-        GLuint cs = CompileShaderParts(GL_COMPUTE_SHADER, csParts, 9, "ParticleCompute", outError);
+        GLuint cs = CompileShaderParts(GL_COMPUTE_SHADER, csParts, 10, "ParticleCompute", outError);
         if (!cs) { Shutdown(); return false; }
         mGfx->progCompute = LinkProgram(&cs, 1, "ParticleCompute", outError);
         if (!mGfx->progCompute) { Shutdown(); return false; }
@@ -299,6 +302,19 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
         mGfx->progAquarium = LinkProgram(pair, 2, "Aquarium", outError);
         if (!mGfx->progAquarium) { Shutdown(); return false; }
     }
+    {
+        const char* vsParts[] = { shaders::kGLSLHeader, shaders::kCommonGLSL_A, shaders::kCommonGLSL_B,
+                                  shaders::kGardenVS_Part1, shaders::kGardenVS_Part2 };
+        const char* fsParts[] = { shaders::kGLSLHeader, shaders::kCommonGLSL_A, shaders::kCommonGLSL_B,
+                                  shaders::kGardenFS };
+        GLuint vs = CompileShaderParts(GL_VERTEX_SHADER, vsParts, 5, "GardenVS", outError);
+        if (!vs) { Shutdown(); return false; }
+        GLuint fs = CompileShaderParts(GL_FRAGMENT_SHADER, fsParts, 4, "GardenFS", outError);
+        if (!fs) { glDeleteShader(vs); Shutdown(); return false; }
+        GLuint pair[2] = { vs, fs };
+        mGfx->progGarden = LinkProgram(pair, 2, "Garden", outError);
+        if (!mGfx->progGarden) { Shutdown(); return false; }
+    }
 
     glGenVertexArrays(1, &mGfx->emptyVao);
 
@@ -344,6 +360,12 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
     glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(AquariumScene::kMaxEntities * sizeof(AquariumEntity)),
                  nullptr, GL_DYNAMIC_DRAW);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, mGfx->aquariumSsbo);
+
+    glGenBuffers(1, &mGfx->gardenSsbo);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, mGfx->gardenSsbo);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(GardenScene::kMaxEntities * sizeof(GardenEntity)),
+                 nullptr, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, mGfx->gardenSsbo);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
 
     if (!mGfx->CreateFbos(mRenderW, mRenderH)) {
@@ -358,9 +380,11 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
         return false;
     }
 
+    mSeed = NextEntropySeed();
     mTetris.Init(mSeed);
     mSnake.Init(mSeed + 77u);
     mAquarium.Init(mSeed + 177u);
+    mGarden.Init(NextEntropySeed());
     mAudio.Init(enableLiveAudio);
     MutateParameters();
     SetVSync(mVSync);
@@ -374,6 +398,7 @@ void EffectsEngine::Shutdown() {
     mGfx->hud.Shutdown();
     mGfx->DestroyFbos();
 
+    if (mGfx->gardenSsbo) glDeleteBuffers(1, &mGfx->gardenSsbo);
     if (mGfx->aquariumSsbo) glDeleteBuffers(1, &mGfx->aquariumSsbo);
     if (mGfx->tetrisSsbo) glDeleteBuffers(1, &mGfx->tetrisSsbo);
     if (mGfx->particleSsbo) glDeleteBuffers(1, &mGfx->particleSsbo);
@@ -382,7 +407,7 @@ void EffectsEngine::Shutdown() {
     GLuint progs[] = {
         mGfx->progEnv, mGfx->progCompute, mGfx->progParticle, mGfx->progTrailDecay,
         mGfx->progBright, mGfx->progBlur, mGfx->progComposite, mGfx->progTetrisCube,
-        mGfx->progAquarium
+        mGfx->progAquarium, mGfx->progGarden
     };
     for (GLuint p : progs) {
         if (p) glDeleteProgram(p);
@@ -435,8 +460,7 @@ void EffectsEngine::Update(float dt) {
     if (mPaused) return;
 
     mTime += safeDt;
-    mCamYaw += safeDt * 0.16f;
-    mCamPitch = 0.22f + 0.18f * std::sin(mTime * 0.13f);
+    UpdateCameraDirector(safeDt);
     UpdateProceduralParams(safeDt);
 
     if (mAutoSwitchTheme) {
@@ -461,7 +485,7 @@ void EffectsEngine::Update(float dt) {
         float aspect = static_cast<float>(mWidth) / static_cast<float>(std::max(mHeight, 1));
         math3d::Vec3 rayDir = math3d::normalize(
             camFwd + camRight * (mMouseNormX * aspect * 0.72f) + camUp * (mMouseNormY * 0.72f));
-        float planeDist = (mTheme == 0) ? 10.0f : ((mTheme == 17) ? 20.5f : mCamDist * 0.85f);
+        float planeDist = (mTheme == 0) ? 10.0f : ((mTheme == 17) ? 20.5f : ((mTheme == 19) ? 12.2f : mCamDist * 0.85f));
         math3d::Vec3 worldPt = camPos + rayDir * planeDist;
         if (mTheme == 0) {
             float camZ = mTime * (9.5f + 3.0f * mParamsA.w);
@@ -484,6 +508,9 @@ void EffectsEngine::Update(float dt) {
     if (mTheme == 8 || (mPrevTheme == 8 && mThemeTransition < 1.0f)) {
         mTetris.Update(safeDt, mTime, palA, palB, palC, palD);
     }
+    if (mTheme == 14 || (mPrevTheme == 14 && mThemeTransition < 1.0f)) {
+        UpdateFireworks(safeDt);
+    }
     if (mTheme == 15 || (mPrevTheme == 15 && mThemeTransition < 1.0f)) {
         mSnake.Update(safeDt, mTime, palA, palB, palC, palD);
     }
@@ -493,12 +520,17 @@ void EffectsEngine::Update(float dt) {
     if (mTheme == 18 || (mPrevTheme == 18 && mThemeTransition < 1.0f)) {
         UpdateKaleidoscope(safeDt);
     }
+    if (mTheme == 19 || (mPrevTheme == 19 && mThemeTransition < 1.0f)) {
+        mGarden.Update(safeDt, mTime, palA, palB, palC, palD, mMouseWorld);
+    }
     mLastAudio = mAudio.GetFrame(mTime, true);
 
     math3d::Vec4 bursts[TetrisScene::kMaxClearBursts];
-    if (mTheme == 15) mSnake.GetClearBursts(bursts);
+    if (mTheme == 14) FillFireworksBursts(bursts);
+    else if (mTheme == 15) mSnake.GetClearBursts(bursts);
     else if (mTheme == 17) mAquarium.GetBiteBursts(bursts);
-    else if (mTheme == 18 || (mPrevTheme == 18 && mThemeTransition < 1.0f && mTheme != 8)) FillKaleidoscopeBursts(bursts);
+    else if (mTheme == 18 || (mPrevTheme == 18 && mThemeTransition < 1.0f && mTheme != 8 && mTheme != 19)) FillKaleidoscopeBursts(bursts);
+    else if (mTheme == 19) mGarden.GetWindBursts(bursts);
     else mTetris.GetClearBursts(bursts);
 
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, mGfx->particleSsbo);
@@ -570,7 +602,10 @@ void EffectsEngine::Render() {
     glUniform3f(glGetUniformLocation(mGfx->progEnv, "uPalD"), palD.x, palD.y, palD.z);
     glUniform1f(glGetUniformLocation(mGfx->progEnv, "uPulse"), pulse + (mAudio.IsEnabled() ? mLastAudio.bass * 0.45f : 0.0f));
     glUniform1f(glGetUniformLocation(mGfx->progEnv, "uQuality"), GetQualityFactor());
-    glUniform1f(glGetUniformLocation(mGfx->progEnv, "uEnvFlag"), mAquarium.IsNightMode() ? 1.0f : 0.0f);
+    float envFlag = (mTheme == 19 || (mPrevTheme == 19 && mThemeTransition < 1.0f && mTheme != 17))
+                  ? static_cast<float>(static_cast<int>(mGarden.GetAtmosphere()))
+                  : (mAquarium.IsNightMode() ? 1.0f : 0.0f);
+    glUniform1f(glGetUniformLocation(mGfx->progEnv, "uEnvFlag"), envFlag);
     glUniform4f(glGetUniformLocation(mGfx->progEnv, "uAudio"),
                 mLastAudio.bass, mLastAudio.mid, mLastAudio.treble, mLastAudio.overall);
     for (int i = 0; i < 4; ++i) {
@@ -581,9 +616,11 @@ void EffectsEngine::Render() {
                     mLastAudio.bands[i * 4 + 2], mLastAudio.bands[i * 4 + 3]);
     }
     math3d::Vec4 bursts[TetrisScene::kMaxClearBursts];
-    if (mTheme == 15) mSnake.GetClearBursts(bursts);
+    if (mTheme == 14) FillFireworksBursts(bursts);
+    else if (mTheme == 15) mSnake.GetClearBursts(bursts);
     else if (mTheme == 17) mAquarium.GetBiteBursts(bursts);
-    else if (mTheme == 18 || (mPrevTheme == 18 && mThemeTransition < 1.0f && mTheme != 8)) FillKaleidoscopeBursts(bursts);
+    else if (mTheme == 18 || (mPrevTheme == 18 && mThemeTransition < 1.0f && mTheme != 8 && mTheme != 19)) FillKaleidoscopeBursts(bursts);
+    else if (mTheme == 19) mGarden.GetWindBursts(bursts);
     else mTetris.GetClearBursts(bursts);
     for (int i = 0; i < TetrisScene::kMaxClearBursts; ++i) {
         char uname[32];
@@ -681,6 +718,52 @@ void EffectsEngine::Render() {
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
     }
 
+    // 1.7 Blooming Garden (Theme 20) 3D Flowers, Butterflies, Bees, Petals & Leaves
+    bool drawGarden = (mTheme == 19 || (mPrevTheme == 19 && mThemeTransition < 1.0f));
+    if (drawGarden) {
+        if (!(drawTetris || drawSnake || drawAquarium)) {
+            glClear(GL_DEPTH_BUFFER_BIT);
+        }
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
+        glDisable(GL_CULL_FACE);
+
+        glUseProgram(mGfx->progGarden);
+        glUniformMatrix4fv(glGetUniformLocation(mGfx->progGarden, "uViewProj"), 1, GL_FALSE, viewProj.m);
+        glUniform3f(glGetUniformLocation(mGfx->progGarden, "uCamPos"), camPos.x, camPos.y, camPos.z);
+        glUniform1f(glGetUniformLocation(mGfx->progGarden, "uTime"), mTime);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, mGfx->gardenSsbo);
+
+        const auto& opaqueGd = mGarden.GetOpaqueEntities();
+        if (!opaqueGd.empty()) {
+            size_t count = std::min<size_t>(opaqueGd.size(), GardenScene::kMaxEntities);
+            glDisable(GL_BLEND);
+            glDepthMask(GL_TRUE);
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, mGfx->gardenSsbo);
+            glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0,
+                            static_cast<GLsizeiptr>(count * sizeof(GardenEntity)),
+                            opaqueGd.data());
+            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(count * 108u));
+        }
+
+        const auto& addGd = mGarden.GetAdditiveEntities();
+        if (!addGd.empty()) {
+            size_t count = std::min<size_t>(addGd.size(), GardenScene::kMaxEntities);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glDepthMask(GL_FALSE);
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, mGfx->gardenSsbo);
+            glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0,
+                            static_cast<GLsizeiptr>(count * sizeof(GardenEntity)),
+                            addGd.data());
+            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(count * 108u));
+        }
+
+        glDepthMask(GL_TRUE);
+        glDisable(GL_DEPTH_TEST);
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    }
+
     // 2. Motion Trail Feedback (ping-pong) at scaled resolution
     static const float kTrailDecays[4] = {0.30f, 0.52f, 0.68f, 0.80f};
     int nextTrail = 1 - mGfx->trailPing;
@@ -770,10 +853,12 @@ void EffectsEngine::Render() {
 
     static const float kBloomStrengths[3] = {0.22f, 0.44f, 0.72f};
     float extraBloom = (mTheme == 8) ? mTetris.GetBloomPulse() * 0.32f
+                     : ((mTheme == 14) ? GetFireworksFinalePulse() * 0.35f
                      : ((mTheme == 15) ? mSnake.GetBloomPulse() * 0.32f
                      : ((mTheme == 17) ? mAquarium.GetBloomPulse() * 0.28f
                      : ((mTheme == 18) ? GetKaleidoscopeBloomBurst() * 0.24f
-                     : (mAudio.IsEnabled() ? mLastAudio.bass * 0.14f : 0.0f))));
+                     : ((mTheme == 19) ? mGarden.GetBloomPulse() * 0.22f
+                     : (mAudio.IsEnabled() ? mLastAudio.bass * 0.14f : 0.0f))))));
     glUniform1f(glGetUniformLocation(mGfx->progComposite, "uBloomStrength"), kBloomStrengths[mBloomLevel] + extraBloom);
     float ca = (mTheme == 0 ? 0.018f : 0.008f) + (1.0f - mThemeTransition) * 0.025f
              + ((mTheme == 8) ? mTetris.GetCameraShake() * 0.035f : 0.0f)
@@ -805,6 +890,12 @@ void EffectsEngine::Render() {
         info.tetrisCombo = mTetris.GetCombo();
         info.tetrisConcurrent = mTetris.GetConcurrentPieces();
         info.tetrisColorMode = mTetris.GetColorModeName();
+        info.tetrisFxLevel = mTetris.GetClearFxLevelName();
+        info.isFireworks = (mTheme == 14);
+        info.fwShellCount = GetFireworksShellCount();
+        info.fwStyleName = GetFireworksStyleName();
+        info.fwColorMode = GetFireworksColorModeName();
+        info.fwTempoName = GetFireworksTempoName();
         info.isSnake = (mTheme == 15);
         info.snakeCount = mSnake.GetSnakeCount();
         info.snakeScore = mSnake.GetTotalScore();
@@ -821,11 +912,18 @@ void EffectsEngine::Render() {
         info.kalFolds = GetKaleidoscopeActiveFolds();
         info.kalPaceName = GetKaleidoscopePaceName();
         info.kalColorMode = GetKaleidoscopeColorModeName();
+        info.isGarden = (mTheme == 19);
+        info.gardenFlowers = mGarden.GetFlowerCount();
+        info.gardenButterflies = mGarden.GetButterflyCount();
+        info.gardenBees = mGarden.GetBeeCount();
+        info.gardenAtmoName = mGarden.GetAtmosphereName();
+        info.gardenWindName = mGarden.GetWindLevelName();
         info.audioReactive = mAudio.IsEnabled();
         info.audioLive = mLastAudio.liveDetected;
         info.backendName = "GL43";
         info.renderScalePct = GetEffectiveRenderScalePct();
         info.perfProfile = GetPerfProfileName();
+        info.camAutoName = GetCameraAutoModeName();
 
         math3d::Vec3 acc = math3d::evalPalette4(mTime * 0.12f, palA, palB, palC, palD);
         float accR = math3d::clamp(acc.x, 0.35f, 1.0f);
@@ -863,7 +961,7 @@ bool EffectsEngine::RunSmokeTest(int& outErrorCount) {
 
         SetTheme(t);
         mThemeTransition = 1.0f;
-        int frames = (t == 8 || t == 15 || t == 17 || t == 18) ? 10 : 8;
+        int frames = (t == 8 || t == 15 || t == 17 || t == 18 || t == 19) ? 10 : 8;
         glFinish();
         QueryPerformanceCounter(&tStart);
         for (int frame = 0; frame < frames; ++frame) {
@@ -871,6 +969,7 @@ bool EffectsEngine::RunSmokeTest(int& outErrorCount) {
             if (t == 15 && frame == 5) TriggerSnakeBurst();
             if (t == 17 && frame == 4) TriggerAquariumFeed();
             if (t == 18 && frame == 4) TriggerKaleidoscopeMorph();
+            if (t == 19 && frame == 4) TriggerGardenGust();
             Update(0.016f);
             Render();
             GLenum err = glGetError();

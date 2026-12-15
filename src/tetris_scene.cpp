@@ -319,22 +319,33 @@ math3d::Vec3 TetrisScene::CellToWorld(float gx, float gy, float gz) const {
 }
 
 void TetrisScene::SpawnShatterBlock(float wx, float wy, const math3d::Vec3& col, float speedMul) {
-    if (mShards.size() >= 650) return;
-    int count = (mShards.size() > 450) ? 2 : 3;
+    int lvl = static_cast<int>(mClearFxLevel);
+    size_t cap = (lvl == 0) ? 650u : ((lvl == 1) ? 900u : ((lvl == 2) ? 1200u : 1500u));
+    if (mShards.size() >= cap) return;
+    int count = (lvl == 0) ? ((mShards.size() > 450u) ? 2 : 3)
+              : ((lvl == 1) ? 3
+              : ((lvl == 2) ? ((mShards.size() > 800u) ? 3 : 4)
+                            : ((mShards.size() > 950u) ? 3 : ((speedMul >= 1.1f) ? 6 : 4))));
+    float vMul = (lvl == 0) ? 1.0f : ((lvl == 1) ? 1.15f : ((lvl == 2) ? 1.35f : 1.50f));
+    float sMin = (lvl == 0) ? 0.22f : ((lvl == 1) ? 0.24f : 0.26f);
+    float sMax = (lvl == 0) ? 0.44f : ((lvl == 1) ? 0.48f : ((lvl == 2) ? 0.52f : 0.56f));
+    float lMin = (lvl >= 2) ? 0.85f : 0.75f;
+    float lMax = (lvl >= 2) ? 1.50f : 1.35f;
     for (int i = 0; i < count; ++i) {
         ShatterShard s;
-        s.pos = {wx + mRng.range(-0.25f, 0.25f), wy + mRng.range(-0.25f, 0.25f), mRng.range(-0.2f, 0.2f)};
+        s.pos = {wx + mRng.range(-0.25f, 0.25f), wy + mRng.range(-0.25f, 0.25f), mRng.range(-0.2f, 0.25f)};
         s.vel = {
-            mRng.range(-9.5f, 9.5f) * speedMul,
-            mRng.range(2.5f, 12.5f) * speedMul,
-            mRng.range(3.0f, 14.0f) * speedMul
+            mRng.range(-9.5f, 9.5f) * speedMul * vMul,
+            mRng.range(2.5f, 12.5f) * speedMul * vMul,
+            mRng.range(3.0f, 14.0f) * speedMul * vMul
         };
         s.rot = {mRng.range(0.0f, 6.28f), mRng.range(0.0f, 6.28f), mRng.range(0.0f, 6.28f)};
-        s.angVel = {mRng.range(-14.0f, 14.0f), mRng.range(-14.0f, 14.0f), mRng.range(-14.0f, 14.0f)};
+        float av = (lvl >= 2) ? 18.0f : 14.0f;
+        s.angVel = {mRng.range(-av, av), mRng.range(-av, av), mRng.range(-av, av)};
         s.color = col;
-        s.size = mRng.range(0.22f, 0.44f);
+        s.size = mRng.range(sMin, sMax);
         s.life = 0.0f;
-        s.maxLife = mRng.range(0.75f, 1.35f);
+        s.maxLife = mRng.range(lMin, lMax);
         mShards.push_back(s);
     }
 }
@@ -363,9 +374,10 @@ void TetrisScene::LockPiece(ActivePiece& p) {
         mBoard[cy][cx].visualOffsetY = 0.0f;
     }
 
+    int lvl = static_cast<int>(mClearFxLevel);
     math3d::Vec3 wp = CellToWorld(static_cast<float>(p.targetX) + 1.0f, static_cast<float>(landY));
-    SpawnShatterBlock(wp.x, wp.y, kClassicNeonColors[p.type], 0.55f);
-    mCameraShake = std::max(mCameraShake, 0.06f);
+    SpawnShatterBlock(wp.x, wp.y, kClassicNeonColors[p.type], (lvl == 0) ? 0.55f : 0.72f);
+    mCameraShake = std::max(mCameraShake, (lvl == 0) ? 0.06f : ((lvl == 1) ? 0.09f : 0.14f));
 
     p.active = false;
     if (overflow) {
@@ -391,28 +403,41 @@ void TetrisScene::CheckCompletedRows() {
             LaserRing lr;
             lr.worldY = rowCenter.y;
             lr.age = 0.0f;
-            lr.maxAge = 0.55f;
-            lr.color = {0.4f, 1.0f, 1.3f};
+            lr.maxAge = (mClearFxLevel == TetrisClearFxLevel::Classic) ? 0.55f : 0.68f;
+            lr.color = (mClearFxLevel == TetrisClearFxLevel::Classic) ? math3d::Vec3{0.4f, 1.0f, 1.3f} : math3d::Vec3{0.45f, 1.15f, 1.45f};
             mLaserRings.push_back(lr);
         }
     }
 
     if (newlyMarked > 0) {
-        mBloomPulse = std::min(1.6f, mBloomPulse + 0.35f * static_cast<float>(newlyMarked));
-        mCameraShake = std::max(mCameraShake, 0.14f + 0.07f * static_cast<float>(newlyMarked));
+        int lvl = static_cast<int>(mClearFxLevel);
+        mBloomPulse = std::min(1.6f + 0.3f * lvl, mBloomPulse + (0.35f + 0.08f * lvl) * static_cast<float>(newlyMarked));
+        float sk = (0.14f + 0.07f * static_cast<float>(newlyMarked)) * (1.0f + 0.45f * static_cast<float>(lvl));
+        mCameraShake = std::max(mCameraShake, std::min(1.35f, sk));
     }
 }
 
 void TetrisScene::FinalizeClearedRows() {
     int clearedNow = 0;
+    int lvl = static_cast<int>(mClearFxLevel);
+    float burstInten = (lvl == 0) ? 1.0f : ((lvl == 1) ? 1.25f : ((lvl == 2) ? 1.60f : 1.95f));
+    float shardMul = (lvl == 0) ? 1.15f : 1.30f;
     for (int r = 0; r < kRows; ++r) {
         if (mRowClearing[r] && mClearingRowTimer[r] <= 0.0f) {
             ++clearedNow;
             math3d::Vec3 rowWorld = CellToWorld(0.0f, static_cast<float>(r));
-            PushClearBurst(rowWorld.y, 1.0f, mRng.nextFloat());
+            PushClearBurst(rowWorld.y, burstInten, mRng.nextFloat());
+            if (lvl >= 2) {
+                LaserRing lr2;
+                lr2.worldY = rowWorld.y;
+                lr2.age = 0.0f;
+                lr2.maxAge = 0.62f;
+                lr2.color = {1.35f, 0.45f, 1.25f};
+                mLaserRings.push_back(lr2);
+            }
             for (int c = 0; c < kCols; ++c) {
                 math3d::Vec3 cp = CellToWorld(static_cast<float>(c), static_cast<float>(r));
-                SpawnShatterBlock(cp.x, cp.y, kClassicNeonColors[mBoard[r][c].type], 1.15f);
+                SpawnShatterBlock(cp.x, cp.y, kClassicNeonColors[mBoard[r][c].type], shardMul);
             }
         }
     }
@@ -421,8 +446,9 @@ void TetrisScene::FinalizeClearedRows() {
     mLinesCleared += clearedNow;
     mCombo = (mComboResetTimer > 0.0f) ? (mCombo + clearedNow) : clearedNow;
     mComboResetTimer = 3.2f;
-    mBloomPulse = std::min(2.0f, mBloomPulse + 0.55f * static_cast<float>(clearedNow));
-    mCameraShake = std::max(mCameraShake, 0.22f + 0.09f * static_cast<float>(clearedNow));
+    mBloomPulse = std::min(2.0f + 0.25f * lvl, mBloomPulse + (0.55f + 0.12f * lvl) * static_cast<float>(clearedNow));
+    float finShake = (0.22f + 0.09f * static_cast<float>(clearedNow)) * (1.0f + 0.65f * static_cast<float>(lvl));
+    mCameraShake = std::max(mCameraShake, std::min(1.65f, finShake));
 
     // Collapse rows cleanly with smooth visual drop offset
     int writeR = 0;
@@ -466,16 +492,27 @@ void TetrisScene::TriggerOverdriveClear() {
         if (any) {
             ++clearedRows;
             if ((clearedRows % 2) == 1) {
+                int lvl = static_cast<int>(mClearFxLevel);
                 math3d::Vec3 rw = CellToWorld(0.0f, static_cast<float>(r));
-                PushClearBurst(rw.y, 1.35f, mRng.nextFloat());
+                PushClearBurst(rw.y, 1.35f + 0.25f * static_cast<float>(lvl), mRng.nextFloat());
             }
         }
         mRowClearing[r] = false;
         mClearingRowTimer[r] = 0.0f;
     }
+    int lvl = static_cast<int>(mClearFxLevel);
     mLinesCleared += std::max(clearedRows, 1);
-    mBloomPulse = 1.9f;
-    mCameraShake = 0.45f;
+    mBloomPulse = 1.9f + 0.2f * static_cast<float>(lvl);
+    mCameraShake = (lvl == 0) ? 0.45f : std::min(1.65f, 0.45f + 0.40f * static_cast<float>(lvl));
+}
+
+const char* TetrisScene::GetClearFxLevelName() const {
+    switch (mClearFxLevel) {
+        case TetrisClearFxLevel::Enhanced:  return "ENHANCED";
+        case TetrisClearFxLevel::Strong:    return "STRONG";
+        case TetrisClearFxLevel::Overdrive: return "OVERDRIVE";
+        default:                            return "CLASSIC";
+    }
 }
 
 math3d::Vec3 TetrisScene::EvalPieceColor(int type, float hueSeed, float time,
@@ -621,25 +658,40 @@ void TetrisScene::BuildInstances(float time,
     float boardH = static_cast<float>(kRows);
     math3d::Vec3 frameCol = EvalIQPalette(time * 0.08f, palA, palB, palC, palD);
 
-    // 1. Sleek glowing 3D Arena Frame Rails (Left, Right, Bottom, Top)
+    // 1. Sleek glowing 3D Arena Frame Rails (Classic static glow, or overdrive pulse when FxLevel >= 1)
+    int fxLvl = static_cast<int>(mClearFxLevel);
     {
-        float railThick = 0.22f;
+        float railThick = (fxLvl == 0) ? 0.22f : (0.22f + std::min(0.16f, mBloomPulse * 0.04f * static_cast<float>(fxLvl)));
+        float railBoost = (fxLvl == 0) ? 0.0f : (mBloomPulse * 0.45f * static_cast<float>(fxLvl));
+        float railFlashBoost = (fxLvl == 0) ? 0.0f : std::min(0.65f, mBloomPulse * 0.14f * static_cast<float>(fxLvl));
         pushOpaque({{-boardW * 0.5f - railThick * 0.6f, 0.0f, 0.0f, 1.0f},
                     {railThick, boardH + railThick * 2.0f, 1.15f, 2.0f},
-                    {0.0f, 0.0f, 0.0f, 1.4f},
-                    {frameCol.x, frameCol.y, frameCol.z, 0.1f}});
+                    {0.0f, 0.0f, 0.0f, 1.4f + railBoost},
+                    {frameCol.x, frameCol.y, frameCol.z, 0.10f + railFlashBoost}});
         pushOpaque({{boardW * 0.5f + railThick * 0.6f, 0.0f, 0.0f, 1.0f},
                     {railThick, boardH + railThick * 2.0f, 1.15f, 2.0f},
-                    {0.0f, 0.0f, 0.0f, 1.4f},
-                    {frameCol.x, frameCol.y, frameCol.z, 0.1f}});
+                    {0.0f, 0.0f, 0.0f, 1.4f + railBoost},
+                    {frameCol.x, frameCol.y, frameCol.z, 0.10f + railFlashBoost}});
         pushOpaque({{0.0f, -boardH * 0.5f - railThick * 0.6f, 0.0f, 1.0f},
                     {boardW + railThick * 2.0f, railThick, 1.15f, 2.0f},
-                    {0.0f, 0.0f, 0.0f, 1.5f},
-                    {frameCol.x, frameCol.y, frameCol.z, 0.12f}});
+                    {0.0f, 0.0f, 0.0f, 1.5f + railBoost},
+                    {frameCol.x, frameCol.y, frameCol.z, 0.12f + railFlashBoost}});
         pushOpaque({{0.0f, boardH * 0.5f + railThick * 0.6f, 0.0f, 1.0f},
                     {boardW + railThick * 2.0f, railThick * 0.7f, 0.9f, 2.0f},
-                    {0.0f, 0.0f, 0.0f, 0.9f},
-                    {frameCol.x, frameCol.y, frameCol.z, 0.05f}});
+                    {0.0f, 0.0f, 0.0f, 0.9f + railBoost * 0.7f},
+                    {frameCol.x, frameCol.y, frameCol.z, 0.05f + railFlashBoost * 0.7f}});
+
+        if (fxLvl >= 2 && mBloomPulse > 0.20f) {
+            float pf = std::min(1.0f, mBloomPulse * 0.55f);
+            pushAdd({{-boardW * 0.5f - 0.35f, 0.0f, 0.6f, pf * 0.80f},
+                     {0.38f + pf * 0.30f, boardH * 1.10f, 0.60f, 2.0f},
+                     {0.0f, 0.0f, 0.0f, 2.6f},
+                     {frameCol.x * 1.25f, frameCol.y * 1.25f, frameCol.z * 1.25f, 0.60f * pf}});
+            pushAdd({{boardW * 0.5f + 0.35f, 0.0f, 0.6f, pf * 0.80f},
+                     {0.38f + pf * 0.30f, boardH * 1.10f, 0.60f, 2.0f},
+                     {0.0f, 0.0f, 0.0f, 2.6f},
+                     {frameCol.x * 1.25f, frameCol.y * 1.25f, frameCol.z * 1.25f, 0.60f * pf}});
+        }
     }
 
     // 2. Settled 3D Blocks + Row Clear Laser Sweep
@@ -648,10 +700,17 @@ void TetrisScene::BuildInstances(float time,
             float prog = 1.0f - math3d::clamp(mClearingRowTimer[r] / 0.24f, 0.0f, 1.0f);
             math3d::Vec3 rowPos = CellToWorld(boardW * 0.5f - 0.5f, static_cast<float>(r), 0.35f);
             math3d::Vec3 beamCol = EvalIQPalette(prog + time * 0.3f, palA, palB, palC, palD);
+            float bScale = (fxLvl == 0) ? 1.0f : (1.0f + 0.16f * static_cast<float>(fxLvl));
             pushAdd({{rowPos.x, rowPos.y, rowPos.z, 0.95f},
-                     {boardW * (0.35f + 0.75f * prog), 0.72f * (1.15f - 0.5f * prog), 1.45f, 2.0f},
-                     {0.0f, 0.0f, 0.0f, 2.8f},
+                     {boardW * (0.35f + 0.75f * prog), 0.72f * bScale * (1.15f - 0.5f * prog), 1.45f * bScale, 2.0f},
+                     {0.0f, 0.0f, 0.0f, 2.8f + 0.2f * static_cast<float>(fxLvl)},
                      {beamCol.x * 1.4f, beamCol.y * 1.4f, beamCol.z * 1.4f, 0.75f}});
+            if (fxLvl >= 2) {
+                pushAdd({{rowPos.x, rowPos.y, rowPos.z + 0.55f, 0.85f},
+                         {boardW * (0.20f + 0.90f * prog), 0.34f, 0.70f, 2.0f},
+                         {0.0f, 0.0f, 0.0f, 3.6f},
+                         {1.0f, 0.96f, 1.0f, 0.88f}});
+            }
         }
 
         for (int c = 0; c < kCols; ++c) {
@@ -661,12 +720,17 @@ void TetrisScene::BuildInstances(float time,
             math3d::Vec3 col = EvalPieceColor(cell.type, cell.hue + static_cast<float>(c) * 0.015f, time,
                                               palA, palB, palC, palD);
             math3d::Vec3 wp = CellToWorld(static_cast<float>(c), static_cast<float>(r) + cell.visualOffsetY);
+            if (mRowClearing[r] && fxLvl >= 2) {
+                float jAmp = 0.045f * static_cast<float>(fxLvl);
+                wp.x += std::sin(time * 95.0f + static_cast<float>(c) * 1.7f) * jAmp;
+                wp.y += std::cos(time * 110.0f + static_cast<float>(c) * 2.3f) * jAmp;
+            }
             float pulse = mRowClearing[r] ? 1.0f : cell.flash;
-            float sz = mRowClearing[r] ? (0.94f + 0.14f * std::sin(time * 40.0f)) : 0.92f;
+            float sz = mRowClearing[r] ? (0.94f + (0.14f + 0.03f * static_cast<float>(fxLvl)) * std::sin(time * 40.0f)) : 0.92f;
 
             pushOpaque({{wp.x, wp.y, wp.z, 1.0f},
                         {sz, sz, 0.92f, 0.0f},
-                        {0.0f, 0.0f, 0.0f, 1.1f + pulse * 1.4f},
+                        {0.0f, 0.0f, 0.0f, 1.1f + pulse * ((fxLvl >= 2) ? 1.6f : 1.4f)},
                         {col.x, col.y, col.z, pulse}});
         }
     }
@@ -706,20 +770,38 @@ void TetrisScene::BuildInstances(float time,
     for (const ShatterShard& s : mShards) {
         float tNorm = s.life / s.maxLife;
         float fade = 1.0f - tNorm * tNorm;
-        float sc = s.size * (1.0f - 0.35f * tNorm);
+        float sc = s.size * (1.0f - ((fxLvl == 0) ? 0.35f : 0.30f) * tNorm);
         pushOpaque({{s.pos.x, s.pos.y, s.pos.z, fade},
                     {sc, sc * 0.72f, sc * 0.85f, 3.0f},
-                    {s.rot.x, s.rot.y, s.rot.z, 1.9f * fade},
-                    {s.color.x, s.color.y, s.color.z, (1.0f - tNorm) * 0.45f}});
+                    {s.rot.x, s.rot.y, s.rot.z, ((fxLvl == 0) ? 1.9f : 2.3f) * fade},
+                    {s.color.x, s.color.y, s.color.z, (1.0f - tNorm) * ((fxLvl == 0) ? 0.45f : 0.68f)}});
     }
 
     // 5. Horizontal Expanding Shockwave Laser Bars
     for (const LaserRing& lr : mLaserRings) {
         float u = lr.age / lr.maxAge;
         float fade = (1.0f - u) * (1.0f - u);
-        pushAdd({{0.0f, lr.worldY, 0.55f + u * 2.5f, fade * 0.85f},
-                 {boardW * (1.0f + u * 0.45f), 0.16f + (1.0f - u) * 0.35f, 0.22f, 2.0f},
-                 {0.0f, 0.0f, 0.0f, 2.4f},
-                 {lr.color.x, lr.color.y, lr.color.z, 0.65f * (1.0f - u)}});
+        if (fxLvl == 0) {
+            pushAdd({{0.0f, lr.worldY, 0.55f + u * 2.5f, fade * 0.85f},
+                     {boardW * (1.0f + u * 0.45f), 0.16f + (1.0f - u) * 0.35f, 0.22f, 2.0f},
+                     {0.0f, 0.0f, 0.0f, 2.4f},
+                     {lr.color.x, lr.color.y, lr.color.z, 0.65f * (1.0f - u)}});
+        } else {
+            pushAdd({{0.0f, lr.worldY, 0.65f + u * 3.8f, fade * 0.95f},
+                     {boardW * (1.02f + u * 0.50f), 0.22f + (1.0f - u) * 0.45f, 0.30f, 2.0f},
+                     {0.0f, 0.0f, 0.0f, 3.0f},
+                     {lr.color.x, lr.color.y, lr.color.z, 0.75f * (1.0f - u)}});
+            if (fxLvl >= 2) {
+                float dy = u * 3.6f;
+                pushAdd({{0.0f, lr.worldY + dy, 0.50f + u * 3.0f, fade * 0.65f},
+                         {boardW * (1.0f + u * 0.35f), 0.14f + (1.0f - u) * 0.20f, 0.22f, 2.0f},
+                         {0.0f, 0.0f, 0.0f, 2.5f},
+                         {lr.color.x, lr.color.y, lr.color.z, 0.42f * (1.0f - u)}});
+                pushAdd({{0.0f, lr.worldY - dy, 0.50f + u * 3.0f, fade * 0.65f},
+                         {boardW * (1.0f + u * 0.35f), 0.14f + (1.0f - u) * 0.20f, 0.22f, 2.0f},
+                         {0.0f, 0.0f, 0.0f, 2.5f},
+                         {lr.color.x, lr.color.y, lr.color.z, 0.42f * (1.0f - u)}});
+            }
+        }
     }
 }

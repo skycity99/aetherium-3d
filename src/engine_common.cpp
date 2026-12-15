@@ -1,5 +1,6 @@
 #include "engine.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace {
@@ -23,7 +24,8 @@ static const char* kThemeNames[EffectsEngine::kThemeCount] = {
     "3D AI SNAKE BATTLE",
     "GARGANTUA BLACK HOLE",
     "CYBER NEON AQUARIUM",
-    "DREAM KALEIDOSCOPE"
+    "DREAM KALEIDOSCOPE",
+    "BLOOMING GARDEN"
 };
 
 static const PaletteDef kPalettes[EffectsEngine::kPaletteCount] = {
@@ -46,6 +48,16 @@ void EffectsEngine::SetTheme(int idx) {
     mTheme = idx;
     mThemeTransition = 0.0f;
     mThemeTimer = 0.0f;
+    mCamShotPrev = 0;
+    mCamShotCurr = 0;
+    mCamShotBlend = 1.0f;
+    mCamShotTimer = 0.0f;
+    if (idx == 14) {
+        mFireworks.seedOffset = static_cast<float>(NextEntropySeed() & 1023u) * 0.137f;
+    }
+    if (idx == 19) {
+        mGarden.RandomizeGardenLayout(NextEntropySeed());
+    }
 }
 
 void EffectsEngine::NextTheme(int delta) {
@@ -65,14 +77,31 @@ void EffectsEngine::NextPalette(int delta) {
     SetPalette(mPalette + delta);
 }
 
+uint32_t EffectsEngine::NextEntropySeed() {
+    static uint32_t sCounter = 0x13579BDFu;
+    ++sCounter;
+    auto ticks = static_cast<uint64_t>(
+        std::chrono::high_resolution_clock::now().time_since_epoch().count());
+    uint64_t x = ticks ^ (static_cast<uint64_t>(sCounter) * 0x9E3779B97F4A7C15ULL) ^ mSeed;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+    x = x ^ (x >> 31);
+    uint32_t res = static_cast<uint32_t>(x ^ (x >> 32));
+    if (res == 0u) res = 0x9E3779B9u;
+    mSeed = res;
+    return res;
+}
+
 void EffectsEngine::MutateParameters() {
-    ++mSeed;
-    math3d::Rng rng(mSeed * 2654435761u + 17u);
+    uint32_t nextSeed = NextEntropySeed();
+    math3d::Rng rng(nextSeed * 2654435761u + 17u);
     mTargetParamsA = {rng.nextFloat(), rng.nextFloat(), rng.nextFloat(), rng.range(0.25f, 0.95f)};
     mTargetParamsB = {rng.nextFloat(), rng.nextFloat(), rng.nextFloat(), rng.nextFloat()};
-    mTetris.Mutate(mSeed);
-    mSnake.Mutate(mSeed + 19u);
-    mAquarium.Mutate(mSeed + 31u);
+    mTetris.Mutate(nextSeed);
+    mSnake.Mutate(nextSeed + 19u);
+    mAquarium.Mutate(nextSeed + 31u);
+    mGarden.Mutate(NextEntropySeed());
+    mFireworks.seedOffset = static_cast<float>(NextEntropySeed() & 1023u) * 0.137f;
     TriggerKaleidoscopeMorph();
 }
 
@@ -171,6 +200,72 @@ void EffectsEngine::OnMouseGravity(bool active, bool repulse, float normX, float
     mMouseNormY = normY;
 }
 
+void EffectsEngine::SetCameraAutoMode(CameraAutoMode mode) {
+    if (mCamAutoMode == mode) return;
+    mCamAutoMode = mode;
+    if (mode != CameraAutoMode::Off) {
+        mCamShotTimer = 0.0f;
+        mCamShotBlend = 1.0f;
+    }
+}
+
+void EffectsEngine::CycleCameraAutoMode() {
+    int next = (static_cast<int>(mCamAutoMode) + 1) % 3;
+    SetCameraAutoMode(static_cast<CameraAutoMode>(next));
+}
+
+const char* EffectsEngine::GetCameraAutoModeName() const {
+    switch (mCamAutoMode) {
+        case CameraAutoMode::Off:       return "OFF";
+        case CameraAutoMode::Dynamic:   return "DYN";
+        default:                        return "CINE";
+    }
+}
+
+void EffectsEngine::NextCameraShot() {
+    mCamShotPrev = mCamShotCurr;
+    mCamShotCurr = (mCamShotCurr + 1) % 4;
+    mCamShotBlend = 0.0f;
+    mCamShotTimer = 0.0f;
+}
+
+void EffectsEngine::ResetUserCameraOffset() {
+    mUserYawOffset = 0.0f;
+    mUserPitchOffset = 0.0f;
+    mCamDist = 15.5f;
+}
+
+bool EffectsEngine::IsCameraDirectorActiveForTheme(int themeIdx) const {
+    if (mCamAutoMode == CameraAutoMode::Off) return false;
+    if (mCamAutoScope == CameraAutoScope::AllThemes) return true;
+    if (mCamAutoScope == CameraAutoScope::CoreThree) {
+        return themeIdx == 14 || themeIdx == 17 || themeIdx == 19;
+    }
+    return themeIdx == 1 || themeIdx == 2 || themeIdx == 9 || themeIdx == 10 ||
+           themeIdx == 11 || themeIdx == 12 || themeIdx == 13 || themeIdx == 14 ||
+           themeIdx == 16 || themeIdx == 17 || themeIdx == 19;
+}
+
+void EffectsEngine::UpdateCameraDirector(float dt) {
+    if (!IsCameraDirectorActiveForTheme(mTheme)) return;
+    float spdMul = (mCamAutoSpeed == CameraAutoSpeed::Slow) ? 0.6f
+                 : ((mCamAutoSpeed == CameraAutoSpeed::Fast) ? 1.5f : 1.0f);
+    if (mCamAutoMode == CameraAutoMode::Dynamic) spdMul *= 1.25f;
+
+    mCamDirectorTime += dt * spdMul;
+    mCamYaw += dt * 0.16f * spdMul;
+    mCamPitch = 0.22f + 0.18f * std::sin(mCamDirectorTime * 0.13f);
+
+    if (mCamShotBlend < 1.0f) {
+        mCamShotBlend = math3d::clamp(mCamShotBlend + dt * (0.34f * spdMul), 0.0f, 1.0f);
+    }
+    float shotDur = (mCamAutoMode == CameraAutoMode::Dynamic) ? 7.2f : 10.5f;
+    mCamShotTimer += dt * spdMul;
+    if (mCamShotTimer >= shotDur) {
+        NextCameraShot();
+    }
+}
+
 void EffectsEngine::UpdateProceduralParams(float dt) {
     float t = mTime;
     float k = math3d::clamp(dt * 1.8f, 0.0f, 1.0f);
@@ -193,128 +288,304 @@ void EffectsEngine::ComputeCamera(math3d::Vec3& outPos, math3d::Vec3& outFwd, ma
         return dxNdc ? math3d::Mat4::perspectiveDX(f, a, zn, zf) : math3d::Mat4::perspective(f, a, zn, zf);
     };
 
-    if (mTheme == 0) {
-        float camX = std::sin(mTime * 0.65f) * 0.55f + math3d::clamp(mUserYawOffset, -1.2f, 1.2f) * 0.8f;
-        float camY = std::cos(mTime * 0.52f) * 0.45f + math3d::clamp(mUserPitchOffset, -1.0f, 1.0f) * 0.8f;
-        outPos = {camX, camY, 0.0f};
-        math3d::Vec3 target = {
-            std::sin(mTime * 0.65f + 0.9f) * 1.15f + mUserYawOffset * 2.5f,
-            std::cos(mTime * 0.52f + 0.7f) * 0.95f - mUserPitchOffset * 2.5f,
-            12.0f
-        };
-        float roll = std::sin(mTime * 0.42f) * 0.28f;
-        math3d::Vec3 up = {std::sin(roll), std::cos(roll), 0.0f};
-        outFwd = math3d::normalize(target - outPos);
-        outRight = math3d::normalize(math3d::cross(outFwd, up));
-        outUp = math3d::cross(outRight, outFwd);
-        outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, target, outUp);
-        return;
-    }
-
-    if (mTheme == 8 || mTheme == 15) {
-        float halfH = (mTheme == 15) ? 11.2f : 10.7f;
-        float halfW = (mTheme == 15) ? 19.6f : 18.6f;
-        float minDistH = halfH / 0.72f;
-        float minDistW = halfW / std::max(aspect * 0.72f, 0.35f);
-        float baseDist = std::max(minDistH, minDistW) + (mCamDist - 15.5f) * 0.6f;
-        baseDist = math3d::clamp(baseDist, 10.5f, 38.0f);
-
-        float swayYaw = std::sin(mTime * 0.32f) * 0.14f + mUserYawOffset;
-        float swayPitch = std::cos(mTime * 0.24f) * 0.07f + math3d::clamp(mUserPitchOffset, -1.1f, 1.1f);
-        float shake = (mTheme == 15) ? mSnake.GetCameraShake() : mTetris.GetCameraShake();
-        float sx = std::sin(mTime * 57.0f) * shake * 0.45f;
-        float sy = std::cos(mTime * 63.0f) * shake * 0.45f;
-
-        float cp = std::cos(swayPitch);
-        outPos = {
-            baseDist * cp * std::sin(swayYaw) + sx,
-            baseDist * std::sin(swayPitch) + sy,
-            baseDist * cp * std::cos(swayYaw)
-        };
-        math3d::Vec3 target{sx * 0.3f, sy * 0.3f, 0.0f};
-        math3d::Vec3 upHint{0.0f, 1.0f, 0.0f};
-        outFwd = math3d::normalize(target - outPos);
-        outRight = math3d::normalize(math3d::cross(outFwd, upHint));
-        outUp = math3d::cross(outRight, outFwd);
-        outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, target, outUp);
-        return;
-    }
-
-    if (mTheme == 10 || mTheme == 13) {
-        float sx = std::sin(mTime * 0.45f) * 1.4f + math3d::clamp(mUserYawOffset, -1.6f, 1.6f) * 1.5f;
-        float sy = (mTheme == 13 ? 0.6f : 1.8f) + std::cos(mTime * 0.38f) * 0.6f - math3d::clamp(mUserPitchOffset, -1.0f, 1.0f) * 1.5f;
-        outPos = {sx, sy, 12.0f};
-        math3d::Vec3 target{sx * 0.3f + mUserYawOffset * 4.0f, (mTheme == 13 ? 0.2f : 1.0f) - mUserPitchOffset * 4.0f, -14.0f};
-        float roll = std::sin(mTime * 0.35f) * 0.08f;
-        math3d::Vec3 upHint{std::sin(roll), std::cos(roll), 0.0f};
-        outFwd = math3d::normalize(target - outPos);
-        outRight = math3d::normalize(math3d::cross(outFwd, upHint));
-        outUp = math3d::cross(outRight, outFwd);
-        outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, target, outUp);
-        return;
-    }
-
-    if (mTheme == 14) {
-        float yaw = std::sin(mTime * 0.18f) * 0.35f + mUserYawOffset;
-        float pitch = math3d::clamp(0.08f + mUserPitchOffset, -0.7f, 0.9f);
-        outPos = {std::sin(yaw) * 20.0f, 0.5f + std::sin(pitch) * 6.0f, std::cos(yaw) * 20.0f};
-        math3d::Vec3 target{0.0f, 4.0f, 0.0f};
-        math3d::Vec3 upHint{0.0f, 1.0f, 0.0f};
-        outFwd = math3d::normalize(target - outPos);
-        outRight = math3d::normalize(math3d::cross(outFwd, upHint));
-        outUp = math3d::cross(outRight, outFwd);
-        outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, target, outUp);
-        return;
-    }
-
-    if (mTheme == 17) {
-        float baseDist = math3d::clamp(21.5f + (mCamDist - 15.5f) * 0.7f, 11.0f, 36.0f);
-        float yaw = std::sin(mTime * 0.14f) * 0.28f + mUserYawOffset;
-        float pitch = math3d::clamp(0.05f + std::cos(mTime * 0.11f) * 0.06f + mUserPitchOffset, -1.1f, 1.1f);
-        float cp = std::cos(pitch);
-        outPos = { baseDist * cp * std::sin(yaw), baseDist * std::sin(pitch), baseDist * cp * std::cos(yaw) };
-        math3d::Vec3 target{0.0f, -0.3f, -1.0f};
-        math3d::Vec3 upHint{0.0f, 1.0f, 0.0f};
-        outFwd = math3d::normalize(target - outPos);
-        outRight = math3d::normalize(math3d::cross(outFwd, upHint));
-        outUp = math3d::cross(outRight, outFwd);
-        outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, target, outUp);
-        return;
-    }
-
-    if (mTheme == 18) {
-        float baseDist = math3d::clamp(15.0f + (mCamDist - 15.5f) * 0.65f, 8.0f, 28.0f);
-        float yaw = std::sin(mTime * 0.12f) * 0.20f + mUserYawOffset;
-        float pitch = math3d::clamp(std::cos(mTime * 0.09f) * 0.12f + mUserPitchOffset, -1.0f, 1.0f);
-        float roll = std::sin(mTime * 0.17f) * 0.24f;
-        float cp = std::cos(pitch);
-        outPos = { baseDist * cp * std::sin(yaw), baseDist * std::sin(pitch), baseDist * cp * std::cos(yaw) };
-        math3d::Vec3 target{0.0f, 0.0f, 0.0f};
-        math3d::Vec3 upHint{std::sin(roll), std::cos(roll), 0.0f};
-        outFwd = math3d::normalize(target - outPos);
-        outRight = math3d::normalize(math3d::cross(outFwd, upHint));
-        outUp = math3d::cross(outRight, outFwd);
-        outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, target, outUp);
-        return;
-    }
-
-    float yaw = mCamYaw + mUserYawOffset;
-    float pitch = math3d::clamp(mCamPitch + mUserPitchOffset, -1.35f, 1.35f);
-    float cp = std::cos(pitch);
-    outPos = {
-        mCamDist * cp * std::sin(yaw),
-        mCamDist * std::sin(pitch),
-        mCamDist * cp * std::cos(yaw)
+    struct CamShotPose {
+        math3d::Vec3 pos;
+        math3d::Vec3 target;
+        float roll = 0.0f;
     };
 
-    math3d::Vec3 target{0.0f, 0.0f, 0.0f};
-    float bank = std::sin(mTime * 0.25f) * 0.12f;
-    math3d::Vec3 upHint{std::sin(bank), std::cos(bank), 0.0f};
+    const bool active = IsCameraDirectorActiveForTheme(mTheme);
+    const float t = mCamDirectorTime;
+    const float dyn = (mCamAutoMode == CameraAutoMode::Dynamic) ? 1.35f : 1.0f;
 
-    outFwd = math3d::normalize(target - outPos);
-    outRight = math3d::normalize(math3d::cross(outFwd, upHint));
+    auto orbitPose = [](const math3d::Vec3& target, float yaw, float pitch, float dist, float roll = 0.0f) {
+        float cp = std::cos(pitch);
+        CamShotPose p;
+        p.target = target;
+        p.pos = {
+            target.x + dist * cp * std::sin(yaw),
+            target.y + dist * std::sin(pitch),
+            target.z + dist * cp * std::cos(yaw)
+        };
+        p.roll = roll;
+        return p;
+    };
+
+    auto evalShot = [&](int shot) -> CamShotPose {
+        if (mTheme == 0) {
+            if (!active) {
+                return {
+                    { math3d::clamp(mUserYawOffset, -1.2f, 1.2f) * 0.8f,
+                      math3d::clamp(mUserPitchOffset, -1.0f, 1.0f) * 0.8f, 0.0f },
+                    { mUserYawOffset * 2.5f, -mUserPitchOffset * 2.5f, 12.0f },
+                    0.0f
+                };
+            }
+            float amp = (shot == 1 || shot == 3) ? 1.25f * dyn : 1.0f;
+            float camX = std::sin(t * 0.65f) * 0.55f * amp + math3d::clamp(mUserYawOffset, -1.2f, 1.2f) * 0.8f;
+            float camY = std::cos(t * 0.52f) * 0.45f * amp + math3d::clamp(mUserPitchOffset, -1.0f, 1.0f) * 0.8f;
+            float roll = std::sin(t * 0.42f) * (0.28f * ((shot == 2) ? 1.4f * dyn : 1.0f));
+            return {
+                { camX, camY, 0.0f },
+                { std::sin(t * 0.65f + 0.9f) * 1.15f * amp + mUserYawOffset * 2.5f,
+                  std::cos(t * 0.52f + 0.7f) * 0.95f * amp - mUserPitchOffset * 2.5f, 12.0f },
+                roll
+            };
+        }
+
+        if (mTheme == 8 || mTheme == 15) {
+            float halfH = (mTheme == 15) ? 11.2f : 10.7f;
+            float halfW = (mTheme == 15) ? 19.6f : 18.6f;
+            float minDistH = halfH / 0.72f;
+            float minDistW = halfW / std::max(aspect * 0.72f, 0.35f);
+            float baseDist = math3d::clamp(std::max(minDistH, minDistW), 10.5f, 38.0f);
+            float shake = (mTheme == 15) ? mSnake.GetCameraShake() : mTetris.GetCameraShake();
+            float extraShake = std::max(0.0f, shake - 0.35f);
+            float baseAmp = shake * 0.45f;
+            float boostAmp = extraShake * (0.95f + 0.85f * extraShake);
+            float sx = std::sin(mTime * 57.0f) * baseAmp + (std::sin(mTime * 71.0f) * 0.70f + std::sin(mTime * 113.0f) * 0.30f) * boostAmp;
+            float sy = std::cos(mTime * 63.0f) * baseAmp + (std::cos(mTime * 83.0f) * 0.70f + std::sin(mTime * 127.0f) * 0.30f) * boostAmp;
+            float shakeRoll = std::sin(mTime * 61.0f) * extraShake * 0.068f;
+            float shakeKickZ = extraShake * 1.45f;
+            math3d::Vec3 tgt{ sx * 0.3f, sy * 0.3f, 0.0f };
+            if (!active) {
+                CamShotPose mp = orbitPose(tgt, 0.0f, 0.0f, std::max(8.5f, baseDist - shakeKickZ), shakeRoll);
+                mp.pos.x += sx * 1.15f;
+                mp.pos.y += sy * 1.15f;
+                return mp;
+            }
+            float yaw = 0.0f, pitch = 0.0f, distMul = 1.0f, roll = 0.0f;
+            if (shot == 0) {
+                yaw = std::sin(t * 0.32f) * 0.16f * dyn;
+                pitch = std::cos(t * 0.24f) * 0.08f * dyn;
+            } else if (shot == 1) {
+                yaw = 0.24f * dyn + std::sin(t * 0.28f) * 0.10f;
+                pitch = 0.14f + std::cos(t * 0.22f) * 0.06f;
+                distMul = 0.92f;
+                roll = std::sin(t * 0.30f) * 0.04f * dyn;
+            } else if (shot == 2) {
+                yaw = -0.22f * dyn + std::sin(t * 0.26f) * 0.10f;
+                pitch = -0.10f + std::sin(t * 0.20f) * 0.08f;
+                distMul = 0.90f;
+            } else {
+                yaw = std::sin(t * 0.22f) * 0.28f * dyn;
+                pitch = 0.18f * std::cos(t * 0.19f);
+                distMul = 1.04f;
+            }
+            float kickDist = std::max(8.5f, baseDist * distMul - shakeKickZ);
+            CamShotPose p = orbitPose(tgt, yaw, pitch, kickDist, roll + shakeRoll);
+            p.pos.x += sx * 1.15f;
+            p.pos.y += sy * 1.15f;
+            return p;
+        }
+
+        if (mTheme == 10 || mTheme == 13) {
+            float baseY = (mTheme == 13) ? 0.6f : 1.8f;
+            float tgtY = (mTheme == 13) ? 0.2f : 1.0f;
+            if (!active) {
+                return { {0.0f, baseY, 12.0f}, {0.0f, tgtY, -14.0f}, 0.0f };
+            }
+            if (shot == 0) {
+                float sx = std::sin(t * 0.45f) * 1.6f * dyn;
+                float sy = baseY + std::cos(t * 0.38f) * 0.7f * dyn;
+                return { {sx, sy, 12.0f}, {sx * 0.3f, tgtY, -14.0f}, std::sin(t * 0.35f) * 0.09f * dyn };
+            } else if (shot == 1) {
+                float sx = std::sin(t * 0.38f) * 3.8f * dyn;
+                float sy = baseY + 0.6f + std::sin(t * 0.42f) * 0.8f;
+                return { {sx, sy, 11.2f}, {sx * 0.45f, tgtY + 0.2f, -14.0f}, -sx * 0.032f * dyn };
+            } else if (shot == 2) {
+                float sx = std::cos(t * 0.30f) * 2.4f;
+                float sy = ((mTheme == 13) ? 4.2f : 5.2f) + std::sin(t * 0.25f) * 0.6f;
+                return { {sx, sy, 13.5f}, {sx * 0.2f, tgtY - 0.6f, -14.0f}, std::cos(t * 0.28f) * 0.06f * dyn };
+            } else {
+                float sx = std::sin(t * 0.52f) * 2.2f * dyn;
+                float sy = baseY - 0.1f + std::cos(t * 0.48f) * 0.9f;
+                return { {sx, sy, 10.5f}, {sx * 0.25f, tgtY + 0.4f, -14.0f}, std::sin(t * 0.45f) * 0.12f * dyn };
+            }
+        }
+
+        if (mTheme == 14) {
+            // 3D Neon Fireworks: 4 cinematic festival shots
+            if (!active) {
+                return { {0.0f, 0.5f, 20.0f}, {0.0f, 4.0f, 0.0f}, 0.0f };
+            }
+            if (shot == 0) {
+                // Low hero upward vista
+                float yaw = std::sin(t * 0.18f) * 0.42f * dyn;
+                float r = 20.5f;
+                return { {std::sin(yaw) * r, -0.4f + std::sin(t * 0.22f) * 0.9f, std::cos(yaw) * r},
+                         {0.0f, 4.8f, 0.0f}, 0.0f };
+            } else if (shot == 1) {
+                // Mid-air 360 degree wide orbit
+                float yaw = t * 0.28f * dyn;
+                float r = 18.2f;
+                return { {std::sin(yaw) * r, 4.6f + std::sin(t * 0.24f) * 1.4f, std::cos(yaw) * r},
+                         {0.0f, 4.5f, 0.0f}, std::sin(t * 0.20f) * 0.05f * dyn };
+            } else if (shot == 2) {
+                // Burst-core dolly-in through sparks
+                float yaw = -0.50f + std::sin(t * 0.22f) * 0.55f * dyn;
+                float r = 11.8f + std::sin(t * 0.26f) * 1.8f;
+                return { {std::sin(yaw) * r, 3.2f + std::cos(t * 0.22f) * 1.5f, std::cos(yaw) * r},
+                         {std::sin(t * 0.20f) * 2.0f, 5.2f, 0.0f}, std::sin(t * 0.25f) * 0.09f * dyn };
+            } else {
+                // High crane aerial overview
+                float yaw = 0.45f + std::cos(t * 0.17f) * 0.48f * dyn;
+                float r = 22.0f;
+                return { {std::sin(yaw) * r, 11.0f + std::sin(t * 0.20f) * 1.2f, std::cos(yaw) * r},
+                         {0.0f, 3.6f, 0.0f}, 0.0f };
+            }
+        }
+
+        if (mTheme == 16) {
+            // Gargantua Black Hole: 4 dramatic lensing perspectives
+            math3d::Vec3 tgt{0.0f, 0.0f, 0.0f};
+            if (!active) return orbitPose(tgt, 0.25f, 0.22f, 15.5f);
+            if (shot == 0) {
+                return orbitPose(tgt, t * 0.20f, 0.10f + std::sin(t * 0.18f) * 0.05f, 14.0f, 0.04f * std::sin(t * 0.2f) * dyn);
+            } else if (shot == 1) {
+                return orbitPose(tgt, t * 0.24f + 0.7f, 0.78f + std::cos(t * 0.16f) * 0.10f, 16.5f);
+            } else if (shot == 2) {
+                return orbitPose(tgt, t * 0.30f + 1.5f, -0.20f + std::sin(t * 0.20f) * 0.14f,
+                                 9.6f + std::sin(t * 0.25f) * 1.2f, 0.14f * std::sin(t * 0.22f) * dyn);
+            } else {
+                return orbitPose(tgt, t * 0.16f - 0.6f, 0.32f + std::sin(t * 0.15f) * 0.12f, 20.0f);
+            }
+        }
+
+        if (mTheme == 17) {
+            // Cyber Neon Aquarium: 4 underwater camera shots
+            math3d::Vec3 tgt{0.0f, -0.3f, -1.0f};
+            if (!active) return orbitPose(tgt, 0.0f, 0.05f, 21.5f);
+            if (shot == 0) {
+                float yaw = std::sin(t * 0.18f) * 0.42f * dyn;
+                float pitch = 0.05f + std::cos(t * 0.15f) * 0.08f;
+                return orbitPose({0.0f, -0.3f, -1.2f}, yaw, pitch, 21.2f);
+            } else if (shot == 1) {
+                // Dive inside schooling neon fish
+                float x = std::sin(t * 0.25f) * 6.2f * dyn;
+                return { {x, -0.5f + std::cos(t * 0.21f) * 2.1f, 10.2f + std::sin(t * 0.17f) * 1.8f},
+                         {-x * 0.32f, -0.4f, -4.5f}, std::sin(t * 0.23f) * 0.07f * dyn };
+            } else if (shot == 2) {
+                // Low seabed skim near starfish, octopus & swaying kelp
+                return { {std::cos(t * 0.22f) * 7.5f * dyn, -4.4f + std::sin(t * 0.28f) * 0.5f, 13.0f + std::sin(t * 0.19f) * 1.5f},
+                         {0.0f, 0.2f, -3.5f}, std::cos(t * 0.20f) * 0.05f * dyn };
+            } else {
+                // Elevated 3/4 crane angle
+                float yaw = 0.62f + std::sin(t * 0.19f) * 0.30f * dyn;
+                float r = 18.2f;
+                return { {std::sin(yaw) * r, 4.2f + std::cos(t * 0.18f) * 1.0f, std::cos(yaw) * r},
+                         {0.0f, -1.0f, -1.5f}, 0.0f };
+            }
+        }
+
+        if (mTheme == 18) {
+            // Dream Kaleidoscope: symmetric breathing dolly + silky roll
+            math3d::Vec3 tgt{0.0f, 0.0f, 0.0f};
+            if (!active) return orbitPose(tgt, 0.0f, 0.0f, 15.0f, 0.0f);
+            float yaw = std::sin(t * 0.12f) * 0.20f * dyn;
+            float pitch = std::cos(t * 0.09f) * 0.12f * dyn;
+            float dist = (shot == 1) ? (12.6f + std::sin(t * 0.25f) * 1.0f)
+                       : ((shot == 3) ? (16.8f + std::cos(t * 0.18f) * 1.0f)
+                       : (15.0f + std::sin(t * 0.20f) * 1.2f));
+            float roll = std::sin(t * 0.17f) * 0.26f * dyn;
+            return orbitPose(tgt, yaw, pitch, dist, roll);
+        }
+
+        if (mTheme == 19) {
+            // Blooming Garden: 4 meadow & flower-sea camera shots
+            if (!active) {
+                float yaw = 0.0f, pitch = 0.11f, cp = std::cos(pitch);
+                return { {12.2f * cp * std::sin(yaw), -3.0f + 12.2f * std::sin(pitch), 12.2f * cp * std::cos(yaw)},
+                         {0.0f, -2.9f, -6.5f}, 0.0f };
+            }
+            if (shot == 0) {
+                // Full flower-sea valley sweep
+                float yaw = std::sin(t * 0.15f) * 0.32f * dyn;
+                float pitch = 0.11f + std::cos(t * 0.12f) * 0.04f;
+                float cp = std::cos(pitch);
+                return { {12.2f * cp * std::sin(yaw), -3.0f + 12.2f * std::sin(pitch), 12.2f * cp * std::cos(yaw)},
+                         {0.0f, -2.9f, -6.5f}, 0.0f };
+            } else if (shot == 1) {
+                // Butterfly low-skim glide over blooms
+                float x = std::sin(t * 0.24f) * 6.2f * dyn;
+                return { {x, -2.9f + std::sin(t * 0.32f) * 0.45f, 7.6f + std::cos(t * 0.18f) * 1.8f},
+                         {x * 0.30f, -2.6f, -9.5f}, std::sin(t * 0.24f) * 0.06f * dyn };
+            } else if (shot == 2) {
+                // Foreground bee & blossom close-up
+                float x = -2.0f + std::sin(t * 0.20f) * 4.8f * dyn;
+                return { {x, -2.2f + std::cos(t * 0.22f) * 0.40f, 6.4f + std::cos(t * 0.16f) * 1.2f},
+                         {std::sin(t * 0.20f) * 2.0f, -3.5f, -2.2f}, 0.0f };
+            } else {
+                // Elevated hillside flower-sea crane panorama
+                return { {std::cos(t * 0.14f) * 7.2f * dyn, 2.4f + std::sin(t * 0.16f) * 0.7f, 14.2f},
+                         {0.0f, -3.4f, -10.5f}, 0.0f };
+            }
+        }
+
+        // General 3D Orbital / Particle / Physics / Space themes (1..7, 9, 11, 12)
+        math3d::Vec3 tgt{0.0f, 0.0f, 0.0f};
+        if (!active) return orbitPose(tgt, 0.25f, 0.22f, 15.5f, 0.0f);
+        if (shot == 0) {
+            return orbitPose(tgt, mCamYaw, mCamPitch, 15.5f, std::sin(t * 0.25f) * 0.12f * dyn);
+        } else if (shot == 1) {
+            return orbitPose(tgt, mCamYaw * 1.25f, 0.05f + 0.25f * std::cos(t * 0.19f),
+                             9.8f + 1.4f * std::sin(t * 0.22f), 0.15f * std::sin(t * 0.24f) * dyn);
+        } else if (shot == 2) {
+            return orbitPose(tgt, mCamYaw * 0.90f + 0.8f, 0.82f + 0.12f * std::sin(t * 0.16f), 16.8f, 0.0f);
+        } else {
+            return orbitPose(tgt, -mCamYaw * 0.85f + 1.6f, -0.46f + 0.12f * std::cos(t * 0.20f),
+                             12.8f, -0.08f * std::cos(t * 0.22f) * dyn);
+        }
+    };
+
+    CamShotPose pose = evalShot(mCamShotCurr);
+    if (active && mCamShotBlend < 0.999f && mCamShotPrev != mCamShotCurr) {
+        CamShotPose prevPose = evalShot(mCamShotPrev);
+        float u = math3d::clamp(mCamShotBlend, 0.0f, 1.0f);
+        float w = u * u * u * (u * (u * 6.0f - 15.0f) + 10.0f);
+        pose.pos = math3d::lerp(prevPose.pos, pose.pos, w);
+        pose.target = math3d::lerp(prevPose.target, pose.target, w);
+        pose.roll = math3d::lerp(prevPose.roll, pose.roll, w);
+    }
+
+    // Apply user LMB orbit + wheel zoom cleanly on top of any pose (except Theme 0 Z=0 tunnel lock)
+    if (mTheme != 0) {
+        math3d::Vec3 offset = pose.pos - pose.target;
+        float dist = std::max(math3d::length(offset), 0.1f);
+        float zoomMul = math3d::clamp(1.0f + (mCamDist - 15.5f) * 0.045f, 0.45f, 2.20f);
+        float baseYaw = std::atan2(offset.x, offset.z);
+        float basePitch = std::asin(math3d::clamp(offset.y / dist, -0.999f, 0.999f));
+        float totalYaw = baseYaw + mUserYawOffset;
+        float totalPitch = math3d::clamp(basePitch + mUserPitchOffset, -1.35f, 1.35f);
+        float finalDist = math3d::clamp(dist * zoomMul, 3.0f, 52.0f);
+        float cp = std::cos(totalPitch);
+        pose.pos = {
+            pose.target.x + finalDist * cp * std::sin(totalYaw),
+            pose.target.y + finalDist * std::sin(totalPitch),
+            pose.target.z + finalDist * cp * std::cos(totalYaw)
+        };
+        if (mTheme == 19) {
+            // Keep Garden camera above sloped meadow even under manual pitch/zoom
+            float hillRise = std::max(0.0f, -4.0f - pose.pos.z) * 0.14f;
+            float minCamY = -5.6f + hillRise;
+            if (pose.pos.y < minCamY) pose.pos.y = minCamY;
+        }
+    }
+
+    outPos = pose.pos;
+    outFwd = math3d::normalize(pose.target - pose.pos);
+    math3d::Vec3 baseUp{0.0f, 1.0f, 0.0f};
+    if (std::fabs(outFwd.y) > 0.98f) baseUp = {0.0f, 0.0f, -1.0f};
+    outRight = math3d::normalize(math3d::cross(outFwd, baseUp));
     outUp = math3d::cross(outRight, outFwd);
-    outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, target, outUp);
+    if (std::fabs(pose.roll) > 1e-5f) {
+        float cr = std::cos(pose.roll), sr = std::sin(pose.roll);
+        math3d::Vec3 rolledRight = outRight * cr + outUp * sr;
+        math3d::Vec3 rolledUp = -outRight * sr + outUp * cr;
+        outRight = rolledRight;
+        outUp = rolledUp;
+    }
+    outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, pose.target, outUp);
 }
 
 void EffectsEngine::GetBlendedPalette(math3d::Vec3& a, math3d::Vec3& b, math3d::Vec3& c, math3d::Vec3& d) const {
@@ -503,4 +774,66 @@ const char* EffectsEngine::GetKaleidoscopeColorModeName() const {
     if (mKaleido.colorMode == KaleidoscopeColorMode::PaletteSync) return "PALETTE";
     if (mKaleido.colorMode == KaleidoscopeColorMode::JewelGlass) return "JEWEL";
     return "IRIDESCENT";
+}
+
+int EffectsEngine::GetFireworksShellCount() const {
+    if (mFireworks.density == FireworksDensity::Standard) return 28;
+    if (mFireworks.density == FireworksDensity::GrandFinale) return 68;
+    return 44;
+}
+
+const char* EffectsEngine::GetFireworksStyleName() const {
+    static const char* kFwNames[7] = {
+        "ALL 12 MIX",
+        "PINWHEEL SHOW",
+        "SILVER BLOSSOM",
+        "STARLIGHT SHOW",
+        "CHRYS & WILLOW",
+        "HEART & BUTTERFLY",
+        "FINALE SPECIALS"
+    };
+    int idx = static_cast<int>(mFireworks.styleMode);
+    return (idx >= 0 && idx < 7) ? kFwNames[idx] : "ALL 12 MIX";
+}
+
+const char* EffectsEngine::GetFireworksTempoName() const {
+    if (mFireworks.tempo == FireworksTempo::Slow) return "SLOW";
+    if (mFireworks.tempo == FireworksTempo::Rapid) return "RAPID";
+    return "NORMAL";
+}
+
+const char* EffectsEngine::GetFireworksColorModeName() const {
+    if (mFireworks.colorMode == FireworksColorMode::GoldSilverGala) return "GOLD&SILVER";
+    if (mFireworks.colorMode == FireworksColorMode::PaletteSync) return "PALETTE";
+    return "RAINBOW";
+}
+
+void EffectsEngine::TriggerFireworksFinale() {
+    mFireworks.finalePulse = 1.0f;
+    mFireworks.seedOffset = static_cast<float>(NextEntropySeed() & 1023u) * 0.137f;
+}
+
+void EffectsEngine::UpdateFireworks(float dt) {
+    mFireworks.finalePulse = std::max(0.0f, mFireworks.finalePulse - dt * 0.40f);
+}
+
+void EffectsEngine::FillFireworksBursts(math3d::Vec4 out[4]) const {
+    float tempoMul = (mFireworks.tempo == FireworksTempo::Slow) ? 0.75f
+                   : ((mFireworks.tempo == FireworksTempo::Rapid) ? 1.35f : 1.0f);
+    float sparkleMul = (mFireworks.sparkle == FireworksSparkle::Soft) ? 0.65f
+                     : ((mFireworks.sparkle == FireworksSparkle::HyperDiamond) ? 1.55f : 1.0f);
+    out[0] = {
+        static_cast<float>(GetFireworksShellCount()),
+        static_cast<float>(static_cast<int>(mFireworks.styleMode)),
+        tempoMul,
+        mFireworks.finalePulse
+    };
+    out[1] = {
+        sparkleMul,
+        static_cast<float>(static_cast<int>(mFireworks.colorMode)),
+        mFireworks.seedOffset,
+        0.0f
+    };
+    out[2] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    out[3] = { 0.0f, 0.0f, 0.0f, 0.0f };
 }

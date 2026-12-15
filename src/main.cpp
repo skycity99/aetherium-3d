@@ -126,7 +126,8 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
         L"[F6] 3D AI Snake Battle (全螢幕 3D 霓虹貪食蛇大亂鬥)",
         L"[F7] Gargantua Black Hole (星際效應重力透鏡黑洞)",
         L"[F8] Cyber Neon Aquarium (電子魚超美水族箱)",
-        L"[F9] Dream Kaleidoscope (千奇百怪夢幻萬花筒)"
+        L"[F9] Dream Kaleidoscope (千奇百怪夢幻萬花筒)",
+        L"[F10] Blooming Garden (百花齊放夢幻花園)"
     };
 
     int curTheme = app.engine.GetCurrentTheme();
@@ -141,6 +142,37 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
                 4006, app.engine.IsLiveAudioDetected()
                     ? L"音樂即時連動 WASAPI (偵測到系統音訊 LIVE)"
                     : L"音樂即時連動 WASAPI (待命中/自動節奏)");
+
+    // Submenu: Auto Camera Director
+    HMENU camMenu = CreatePopupMenu();
+    CameraAutoMode cMode = app.engine.GetCameraAutoMode();
+    AppendMenuW(camMenu, MF_STRING | ((cMode == CameraAutoMode::Off) ? MF_CHECKED : MF_UNCHECKED),
+                2900, L"運鏡模式: 關閉 / 手動固定視角 (Off / Manual)");
+    AppendMenuW(camMenu, MF_STRING | ((cMode == CameraAutoMode::Cinematic) ? MF_CHECKED : MF_UNCHECKED),
+                2901, L"運鏡模式: 柔和電影運鏡 (Cinematic 預設)");
+    AppendMenuW(camMenu, MF_STRING | ((cMode == CameraAutoMode::Dynamic) ? MF_CHECKED : MF_UNCHECKED),
+                2902, L"運鏡模式: 動感沉浸穿梭 (Dynamic Showcase)");
+    AppendMenuW(camMenu, MF_SEPARATOR, 0, nullptr);
+    CameraAutoSpeed cSpd = app.engine.GetCameraAutoSpeed();
+    AppendMenuW(camMenu, MF_STRING | ((cSpd == CameraAutoSpeed::Slow) ? MF_CHECKED : MF_UNCHECKED),
+                2905, L"運鏡速度: 悠緩滑行 (Slow 0.6x)");
+    AppendMenuW(camMenu, MF_STRING | ((cSpd == CameraAutoSpeed::Normal) ? MF_CHECKED : MF_UNCHECKED),
+                2906, L"運鏡速度: 標準電影節奏 (Normal 1.0x 預設)");
+    AppendMenuW(camMenu, MF_STRING | ((cSpd == CameraAutoSpeed::Fast) ? MF_CHECKED : MF_UNCHECKED),
+                2907, L"運鏡速度: 活潑動感 (Fast 1.5x)");
+    AppendMenuW(camMenu, MF_SEPARATOR, 0, nullptr);
+    CameraAutoScope cScope = app.engine.GetCameraAutoScope();
+    AppendMenuW(camMenu, MF_STRING | ((cScope == CameraAutoScope::AllThemes) ? MF_CHECKED : MF_UNCHECKED),
+                2910, L"套用範圍: 全部 20 個主題 (All Themes 預設)");
+    AppendMenuW(camMenu, MF_STRING | ((cScope == CameraAutoScope::Scenic3D) ? MF_CHECKED : MF_UNCHECKED),
+                2911, L"套用範圍: 精選 3D 場景 (煙火/水族箱/花園/黑洞/城/峽谷/宇宙/駭客/電子)");
+    AppendMenuW(camMenu, MF_STRING | ((cScope == CameraAutoScope::CoreThree) ? MF_CHECKED : MF_UNCHECKED),
+                2912, L"套用範圍: 僅煙火 + 水族箱 + 花園");
+    AppendMenuW(camMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(camMenu, MF_STRING, 2915, L"立即切換下一個電影機位 (Next Shot Now)");
+    AppendMenuW(camMenu, MF_STRING, 2916, L"重置滑鼠手動偏移 (Reset Camera Offset)");
+    AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(camMenu), L"鏡頭自動運鏡設定 (Auto Camera Director)  [K]");
+
     AppendMenuW(root, MF_SEPARATOR, 0, nullptr);
 
     // Submenu: Hyper Tetris AI Settings
@@ -159,6 +191,16 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
                 2100, L"方塊配色: 經典七彩霓虹");
     AppendMenuW(tetrisMenu, MF_STRING | ((cm == TetrisColorMode::PaletteSync) ? MF_CHECKED : MF_UNCHECKED),
                 2101, L"方塊配色: 調色盤同步漸變");
+    AppendMenuW(tetrisMenu, MF_SEPARATOR, 0, nullptr);
+    TetrisClearFxLevel tfx = app.engine.GetTetrisClearFxLevel();
+    AppendMenuW(tetrisMenu, MF_STRING | ((tfx == TetrisClearFxLevel::Classic) ? MF_CHECKED : MF_UNCHECKED),
+                2150, L"消行震動與特效: 原先經典效果 (Classic 預設)");
+    AppendMenuW(tetrisMenu, MF_STRING | ((tfx == TetrisClearFxLevel::Enhanced) ? MF_CHECKED : MF_UNCHECKED),
+                2151, L"消行震動與特效: 適度加強震動 (Enhanced)");
+    AppendMenuW(tetrisMenu, MF_STRING | ((tfx == TetrisClearFxLevel::Strong) ? MF_CHECKED : MF_UNCHECKED),
+                2152, L"消行震動與特效: 強烈震撼爆破 (Strong)");
+    AppendMenuW(tetrisMenu, MF_STRING | ((tfx == TetrisClearFxLevel::Overdrive) ? MF_CHECKED : MF_UNCHECKED),
+                2153, L"消行震動與特效: 極致狂暴震動 (Overdrive)");
     AppendMenuW(tetrisMenu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(tetrisMenu, MF_STRING, 2200, L"觸發 Overdrive 雷射爆破清場");
     AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(tetrisMenu), L"Hyper Tetris AI 設定");
@@ -266,6 +308,96 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
     AppendMenuW(kalMenu, MF_STRING, 2730, L"立即變幻全新夢幻花樣 (New Dream Pattern Now!)");
     AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(kalMenu), L"夢幻萬花筒設定 (Dream Kaleidoscope)");
 
+    // Submenu: Blooming Garden Settings (Theme 20)
+    HMENU gdMenu = CreatePopupMenu();
+    GardenAtmosphere gAtmo = app.engine.GetGardenAtmosphere();
+    AppendMenuW(gdMenu, MF_STRING | ((gAtmo == GardenAtmosphere::SpringDay) ? MF_CHECKED : MF_UNCHECKED),
+                2800, L"花園氛圍: 明媚春日花園 (Spring Morning 預設)");
+    AppendMenuW(gdMenu, MF_STRING | ((gAtmo == GardenAtmosphere::NightContrast) ? MF_CHECKED : MF_UNCHECKED),
+                2801, L"花園氛圍: 深黑高對比星夜 (Enchanted Night)");
+    AppendMenuW(gdMenu, MF_STRING | ((gAtmo == GardenAtmosphere::Twilight) ? MF_CHECKED : MF_UNCHECKED),
+                2802, L"花園氛圍: 夢幻暮光花園 (Twilight Sunset)");
+    AppendMenuW(gdMenu, MF_SEPARATOR, 0, nullptr);
+    GardenDensity gDen = app.engine.GetGardenDensity();
+    AppendMenuW(gdMenu, MF_STRING | ((gDen == GardenDensity::Calm) ? MF_CHECKED : MF_UNCHECKED),
+                2805, L"花海密度: 清雅小園 (Calm)");
+    AppendMenuW(gdMenu, MF_STRING | ((gDen == GardenDensity::Rich) ? MF_CHECKED : MF_UNCHECKED),
+                2806, L"花海密度: 百花爭豔 (Rich 預設)");
+    AppendMenuW(gdMenu, MF_STRING | ((gDen == GardenDensity::Lush) ? MF_CHECKED : MF_UNCHECKED),
+                2807, L"花海密度: 滿屏花海蝶舞 (Lush)");
+    AppendMenuW(gdMenu, MF_SEPARATOR, 0, nullptr);
+    GardenWindLevel gWind = app.engine.GetGardenWindLevel();
+    AppendMenuW(gdMenu, MF_STRING | ((gWind == GardenWindLevel::Gentle) ? MF_CHECKED : MF_UNCHECKED),
+                2810, L"風勢大小: 輕柔微風 (Gentle)");
+    AppendMenuW(gdMenu, MF_STRING | ((gWind == GardenWindLevel::Breezy) ? MF_CHECKED : MF_UNCHECKED),
+                2811, L"風勢大小: 陣風花浪 (Breezy 預設)");
+    AppendMenuW(gdMenu, MF_STRING | ((gWind == GardenWindLevel::Gusty) ? MF_CHECKED : MF_UNCHECKED),
+                2812, L"風勢大小: 落英繽紛狂風 (Gusty)");
+    AppendMenuW(gdMenu, MF_SEPARATOR, 0, nullptr);
+    TetrisColorMode gCol = app.engine.GetGardenColorMode();
+    AppendMenuW(gdMenu, MF_STRING | ((gCol == TetrisColorMode::ClassicNeon) ? MF_CHECKED : MF_UNCHECKED),
+                2815, L"花蝶配色: 自然鮮豔花彩 (Natural Vivid 預設)");
+    AppendMenuW(gdMenu, MF_STRING | ((gCol == TetrisColorMode::HybridBlend) ? MF_CHECKED : MF_UNCHECKED),
+                2816, L"花蝶配色: 混合炫彩 (Hybrid Blend)");
+    AppendMenuW(gdMenu, MF_STRING | ((gCol == TetrisColorMode::PaletteSync) ? MF_CHECKED : MF_UNCHECKED),
+                2817, L"花蝶配色: 調色盤同步漸變 (Palette Sync)");
+    AppendMenuW(gdMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(gdMenu, MF_STRING, 2820, L"陣風花瓣雨 + 隨機重綻百花 (Gust & Randomize!)");
+    AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(gdMenu), L"百花齊放花園設定 (Blooming Garden)");
+
+    // Submenu: 3D Neon Fireworks Settings (Theme 15)
+    HMENU fwMenu = CreatePopupMenu();
+    FireworksStyleMode fwStyle = app.engine.GetFireworksStyleMode();
+    AppendMenuW(fwMenu, MF_STRING | ((fwStyle == FireworksStyleMode::AllMix) ? MF_CHECKED : MF_UNCHECKED),
+                2920, L"煙火樣式: 12 種華麗全餐輪番施放 (All 12 Mix 預設)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwStyle == FireworksStyleMode::PinwheelShow) ? MF_CHECKED : MF_UNCHECKED),
+                2921, L"煙火樣式: 旋轉風火輪專場 (Spinning Pinwheel)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwStyle == FireworksStyleMode::SilverBlossomShow) ? MF_CHECKED : MF_UNCHECKED),
+                2922, L"煙火樣式: 銀火開花專場 (Silver Blossom)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwStyle == FireworksStyleMode::StarlightShow) ? MF_CHECKED : MF_UNCHECKED),
+                2923, L"煙火樣式: 星光閃亮專場 (Starlight Twinkle)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwStyle == FireworksStyleMode::ChrysanthemumWillow) ? MF_CHECKED : MF_UNCHECKED),
+                2924, L"煙火樣式: 菊花 + 垂柳 + 椰子樹盛會 (Chrys/Willow/Palm)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwStyle == FireworksStyleMode::RomanticShapes) ? MF_CHECKED : MF_UNCHECKED),
+                2925, L"煙火樣式: 愛心 + 蝴蝶 + 土星雙環 (Heart/Butterfly/Saturn)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwStyle == FireworksStyleMode::FinaleSpecials) ? MF_CHECKED : MF_UNCHECKED),
+                2926, L"煙火樣式: 雙段爆裂 + 雙螺旋 + 錦冠 (Crossette/Helix/Crown)");
+    AppendMenuW(fwMenu, MF_SEPARATOR, 0, nullptr);
+    FireworksDensity fwDen = app.engine.GetFireworksDensity();
+    AppendMenuW(fwMenu, MF_STRING | ((fwDen == FireworksDensity::Standard) ? MF_CHECKED : MF_UNCHECKED),
+                2930, L"煙火數量: 經典盛會 (28 發同場)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwDen == FireworksDensity::Festival) ? MF_CHECKED : MF_UNCHECKED),
+                2931, L"煙火數量: 萬發慶典 (44 發同場 預設)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwDen == FireworksDensity::GrandFinale) ? MF_CHECKED : MF_UNCHECKED),
+                2932, L"煙火數量: 壓軸大滿屏狂歡 (68 發同時綻放)");
+    AppendMenuW(fwMenu, MF_SEPARATOR, 0, nullptr);
+    FireworksTempo fwTmp = app.engine.GetFireworksTempo();
+    AppendMenuW(fwMenu, MF_STRING | ((fwTmp == FireworksTempo::Slow) ? MF_CHECKED : MF_UNCHECKED),
+                2935, L"施放節奏: 優雅餘韻 (Slow 0.75x)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwTmp == FireworksTempo::Normal) ? MF_CHECKED : MF_UNCHECKED),
+                2936, L"施放節奏: 慶典節拍 (Normal 1.0x 預設)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwTmp == FireworksTempo::Rapid) ? MF_CHECKED : MF_UNCHECKED),
+                2937, L"施放節奏: 連珠狂放 (Rapid 1.35x)");
+    AppendMenuW(fwMenu, MF_SEPARATOR, 0, nullptr);
+    FireworksColorMode fwCol = app.engine.GetFireworksColorMode();
+    AppendMenuW(fwMenu, MF_STRING | ((fwCol == FireworksColorMode::RainbowVivid) ? MF_CHECKED : MF_UNCHECKED),
+                2940, L"煙火色彩: 繽紛七彩霓虹 (Rainbow Vivid 預設)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwCol == FireworksColorMode::GoldSilverGala) ? MF_CHECKED : MF_UNCHECKED),
+                2941, L"煙火色彩: 金銀花火輝煌 (Gold & Silver Gala)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwCol == FireworksColorMode::PaletteSync) ? MF_CHECKED : MF_UNCHECKED),
+                2942, L"煙火色彩: 調色盤同步漸變 (Palette Sync)");
+    AppendMenuW(fwMenu, MF_SEPARATOR, 0, nullptr);
+    FireworksSparkle fwSpk = app.engine.GetFireworksSparkle();
+    AppendMenuW(fwMenu, MF_STRING | ((fwSpk == FireworksSparkle::Soft) ? MF_CHECKED : MF_UNCHECKED),
+                2945, L"星光閃爍: 柔和微閃 (Soft)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwSpk == FireworksSparkle::Bright) ? MF_CHECKED : MF_UNCHECKED),
+                2946, L"星光閃爍: 明亮鑽光 (Bright 預設)");
+    AppendMenuW(fwMenu, MF_STRING | ((fwSpk == FireworksSparkle::HyperDiamond) ? MF_CHECKED : MF_UNCHECKED),
+                2947, L"星光閃爍: 極致爆閃星雨 (Hyper Diamond)");
+    AppendMenuW(fwMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(fwMenu, MF_STRING, 2950, L"立即施放壓軸大齊發！(Grand Finale Salvo!)");
+    AppendMenuW(root, MF_POPUP, reinterpret_cast<UINT_PTR>(fwMenu), L"3D 霓虹煙火盛會設定 (Fireworks Show)");
+
     // Submenu: Color Palettes
     HMENU palMenu = CreatePopupMenu();
     AppendMenuW(palMenu, MF_STRING | (app.engine.IsAutoCyclePalette() ? MF_CHECKED : MF_UNCHECKED),
@@ -351,6 +483,8 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
         app.engine.SetTetrisConcurrentPieces(cmd - 2000);
     } else if (cmd >= 2100 && cmd <= 2102) {
         app.engine.SetTetrisColorMode(static_cast<TetrisColorMode>(cmd - 2100));
+    } else if (cmd >= 2150 && cmd <= 2153) {
+        app.engine.SetTetrisClearFxLevel(static_cast<TetrisClearFxLevel>(cmd - 2150));
     } else if (cmd == 2200) {
         app.engine.SetTheme(8);
         app.engine.TriggerTetrisOverdrive();
@@ -390,6 +524,42 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
     } else if (cmd == 2730) {
         app.engine.SetTheme(18);
         app.engine.TriggerKaleidoscopeMorph();
+    } else if (cmd >= 2800 && cmd <= 2802) {
+        app.engine.SetGardenAtmosphere(static_cast<GardenAtmosphere>(cmd - 2800));
+    } else if (cmd >= 2805 && cmd <= 2807) {
+        app.engine.SetGardenDensity(static_cast<GardenDensity>(cmd - 2805));
+    } else if (cmd >= 2810 && cmd <= 2812) {
+        app.engine.SetGardenWindLevel(static_cast<GardenWindLevel>(cmd - 2810));
+    } else if (cmd >= 2815 && cmd <= 2817) {
+        static const TetrisColorMode kGCols[3] = { TetrisColorMode::ClassicNeon, TetrisColorMode::HybridBlend, TetrisColorMode::PaletteSync };
+        app.engine.SetGardenColorMode(kGCols[cmd - 2815]);
+    } else if (cmd == 2820) {
+        app.engine.SetTheme(19);
+        app.engine.MutateParameters();
+        app.engine.TriggerGardenGust();
+    } else if (cmd >= 2900 && cmd <= 2902) {
+        app.engine.SetCameraAutoMode(static_cast<CameraAutoMode>(cmd - 2900));
+    } else if (cmd >= 2905 && cmd <= 2907) {
+        app.engine.SetCameraAutoSpeed(static_cast<CameraAutoSpeed>(cmd - 2905));
+    } else if (cmd >= 2910 && cmd <= 2912) {
+        app.engine.SetCameraAutoScope(static_cast<CameraAutoScope>(cmd - 2910));
+    } else if (cmd == 2915) {
+        app.engine.NextCameraShot();
+    } else if (cmd == 2916) {
+        app.engine.ResetUserCameraOffset();
+    } else if (cmd >= 2920 && cmd <= 2926) {
+        app.engine.SetFireworksStyleMode(static_cast<FireworksStyleMode>(cmd - 2920));
+    } else if (cmd >= 2930 && cmd <= 2932) {
+        app.engine.SetFireworksDensity(static_cast<FireworksDensity>(cmd - 2930));
+    } else if (cmd >= 2935 && cmd <= 2937) {
+        app.engine.SetFireworksTempo(static_cast<FireworksTempo>(cmd - 2935));
+    } else if (cmd >= 2940 && cmd <= 2942) {
+        app.engine.SetFireworksColorMode(static_cast<FireworksColorMode>(cmd - 2940));
+    } else if (cmd >= 2945 && cmd <= 2947) {
+        app.engine.SetFireworksSparkle(static_cast<FireworksSparkle>(cmd - 2945));
+    } else if (cmd == 2950) {
+        app.engine.SetTheme(14);
+        app.engine.TriggerFireworksFinale();
     } else if (cmd >= 3000 && cmd < 3000 + app.engine.GetPaletteCount()) {
         app.engine.SetPalette(cmd - 3000);
     } else if (cmd == 4001) {
@@ -482,7 +652,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 app->engine.SetTheme(9);
                 return 0;
             }
-            if (wParam >= VK_F1 && wParam <= VK_F9) {
+            if (wParam >= VK_F1 && wParam <= VK_F10) {
                 app->engine.SetTheme(10 + static_cast<int>(wParam - VK_F1));
                 return 0;
             }
@@ -495,6 +665,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 case 'C': app->engine.NextPalette(1); return 0;
                 case 'R': app->engine.MutateParameters(); return 0;
                 case 'A': app->engine.ToggleAutoCycle(); return 0;
+                case 'K': app->engine.CycleCameraAutoMode(); return 0;
                 case 'P': app->engine.TogglePaused(); return 0;
                 case 'H': app->engine.ToggleHud(); return 0;
                 case 'T': app->engine.CycleTrailLevel(); return 0;

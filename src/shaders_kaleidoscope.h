@@ -242,40 +242,6 @@ vec3 renderKaleidoscope(vec3 ro, vec3 rd, float t) {
     col = col / (1.0 + peak * 0.24);
     return col;
 }
-
-vec3 renderTheme(int themeId, vec3 ro, vec3 rd, float t) {
-    if (themeId == 0)  return renderTimeMachine(ro, rd, t);
-    if (themeId == 1)  return renderMilkyWay(rd, t);
-    if (themeId == 2)  return renderNebula(rd, t);
-    if (themeId == 3)  return renderPhysicsBackdrop(ro, rd, t);
-    if (themeId == 4)  return renderAurora(rd, t);
-    if (themeId == 5)  return renderChaosBackdrop(rd, t);
-    if (themeId == 6)  return renderMandalaBackdrop(rd, t);
-    if (themeId == 7)  return renderSupernovaBackdrop(rd, t);
-    if (themeId == 8)  return renderTetrisBackdrop(ro, rd, t);
-    if (themeId == 9)  return renderElectronsBackdrop(ro, rd, t);
-    if (themeId == 10) return renderCyberCity(ro, rd, t);
-    if (themeId == 11) return renderBoidsBackdrop(ro, rd, t);
-    if (themeId == 12) return renderMatrixBackdrop(ro, rd, t);
-    if (themeId == 13) return renderSynthwaveBackdrop(ro, rd, t);
-    if (themeId == 14) return renderFireworksBackdrop(ro, rd, t);
-    if (themeId == 15) return renderSnakeBackdrop(ro, rd, t);
-    if (themeId == 16) return renderBlackHoleBackdrop(ro, rd, t);
-    if (themeId == 17) return renderAquariumBackdrop(ro, rd, t);
-    return renderKaleidoscope(ro, rd, t);
-}
-
-void main() {
-    vec2 ndc = vUV * 2.0 - 1.0;
-    float aspect = uResolution.x / max(uResolution.y, 1.0);
-    vec3 rd = normalize(uCamForward + uCamRight * (ndc.x * aspect * 0.72) + uCamUp * (ndc.y * 0.72));
-    vec3 col = renderTheme(uTheme, uCamPos, rd, uTime);
-    if (uTransition < 0.999 && uPrevTheme != uTheme) {
-        vec3 prevCol = renderTheme(uPrevTheme, uCamPos, rd, uTime);
-        col = mix(prevCol, col, smoothstep(0.0, 1.0, uTransition));
-    }
-    FragColor = vec4(sanitizeColor(col), 1.0);
-}
 )GLSL";
 
 inline const char* kParticleCS_Part4C = R"GLSL(
@@ -329,6 +295,32 @@ void computeKaleidoscope(uint id, inout vec3 pos, inout vec3 vel, inout float en
     }
 }
 
+void computeGardenParticles(uint id, inout vec3 pos, inout vec3 vel, inout float energy, vec4 seedData, vec4 extra) {
+    float t = uTime;
+    float role = seedData.z;
+    float rnd = seedData.w;
+    vec2 wind = uClearBursts[0].xy;
+    float gust = clamp(uClearBursts[0].z, 0.2, 2.5);
+
+    if (role < 0.65) {
+        vec3 c = curlNoise(pos * 0.22 + vec3(t * 0.18, 0.0, -t * 0.14));
+        vec3 windVel = vec3(wind.x * 3.2 + c.x * 1.8, 0.35 * sin(t * 1.6 + rnd * 12.0) + c.y * 0.8, wind.y * 2.8 + c.z * 1.8);
+        vel = mix(vel, windVel * (0.65 + 0.45 * gust), clamp(uDt * 4.0, 0.0, 1.0));
+        pos += vel * uDt;
+        if (abs(pos.x) > 26.0 || pos.y < -7.5 || pos.y > 11.5 || pos.z < -22.0 || pos.z > 10.5) {
+            pos = vec3(-sign(wind.x + 0.1) * 24.0 + (extra.x - 0.5) * 16.0, -5.8 + extra.y * 15.0, -18.0 + rnd * 26.5);
+        }
+        energy = 0.55 + 0.45 * sin(t * 3.5 + rnd * 16.0);
+    } else {
+        float ang = extra.x * TAU + t * (0.35 + rnd * 0.25);
+        float r = 3.0 + extra.y * 20.0;
+        vec3 tgt = vec3(cos(ang) * r + wind.x * 1.4, -4.8 + abs(sin(t * 0.7 + rnd * 9.0)) * 9.8, sin(ang) * r * 0.65 - 4.0);
+        vel = (tgt - pos) * 2.2;
+        pos += vel * uDt;
+        energy = 0.62 + 0.48 * sin(t * 4.2 + rnd * 22.0);
+    }
+}
+
 void main() {
     uint id = gl_GlobalInvocationID.x;
     if (int(id) >= uParticleCount) return;
@@ -337,6 +329,8 @@ void main() {
     vec3 pos = p.posLife.xyz;
     vec3 vel = p.velSize.xyz;
     float energy = p.colorSeed.y;
+    float fwTag = p.extra.w;
+    float fwAux = p.posLife.w;
 
     if (uTheme == 0)       computeTimeMachine(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 1)  computeMilkyWay(id, pos, vel, energy, p.colorSeed, p.extra);
@@ -352,11 +346,12 @@ void main() {
     else if (uTheme == 11) computeBoids(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 12) computeMatrix(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 13) computeSynthwave(id, pos, vel, energy, p.colorSeed, p.extra);
-    else if (uTheme == 14) computeFireworks(id, pos, vel, energy, p.colorSeed, p.extra);
+    else if (uTheme == 14) computeFireworks(id, pos, vel, energy, p.colorSeed, p.extra, fwTag, fwAux);
     else if (uTheme == 15) computeSnakeParticles(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 16) computeBlackHole(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 17) computeAquariumParticles(id, pos, vel, energy, p.colorSeed, p.extra);
-    else                   computeKaleidoscope(id, pos, vel, energy, p.colorSeed, p.extra);
+    else if (uTheme == 18) computeKaleidoscope(id, pos, vel, energy, p.colorSeed, p.extra);
+    else                   computeGardenParticles(id, pos, vel, energy, p.colorSeed, p.extra);
 
     if (abs(uMouseWorld.w) > 0.01) {
         vec3 toMouse = uMouseWorld.xyz - pos;
@@ -377,6 +372,10 @@ void main() {
     p.posLife.xyz = pos;
     p.velSize.xyz = vel;
     p.colorSeed.y = energy;
+    if (uTheme == 14) {
+        p.extra.w = fwTag;
+        p.posLife.w = fwAux;
+    }
     particles[id] = p;
 }
 )GLSL";

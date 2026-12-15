@@ -499,6 +499,12 @@ vec3 renderTetrisBackdrop(vec3 ro, vec3 rd, float t) {
     }
 
     // Perspective cyber floor & ceiling grid
+    float burstGlow = 0.0;
+    for (int bi = 0; bi < 4; ++bi) {
+        if (uClearBursts[bi].y < 0.9 && uClearBursts[bi].z > 1.15) {
+            burstGlow = max(burstGlow, (1.0 - uClearBursts[bi].y / 0.9) * clamp(uClearBursts[bi].z - 1.15, 0.0, 1.0));
+        }
+    }
     if (abs(rd.y) > 0.03) {
         float planeY = (rd.y < 0.0) ? -11.5 : 11.5;
         float tHit = (planeY - ro.y) / rd.y;
@@ -509,7 +515,7 @@ vec3 renderTetrisBackdrop(vec3 ro, vec3 rd, float t) {
             float line = exp(-min(grid.x, grid.y) * 26.0);
             vec3 gc = evalPalette(length(hp.xz) * 0.03 - t * 0.06, uPalA, uPalB, uPalC, uPalD);
             float fade = exp(-tHit * 0.025);
-            col += gc * line * 0.42 * fade;
+            col += gc * line * (0.42 + burstGlow * 0.55) * fade;
         }
     }
 
@@ -519,7 +525,7 @@ vec3 renderTetrisBackdrop(vec3 ro, vec3 rd, float t) {
         if (tBack > 0.0 && tBack < 120.0) {
             vec3 bp = ro + rd * tBack;
             vec2 bgrid = abs(fract(bp.xy) - 0.5);
-            float bline = exp(-min(bgrid.x, bgrid.y) * 32.0) * 0.16;
+            float bline = exp(-min(bgrid.x, bgrid.y) * 32.0) * (0.16 + burstGlow * 0.25);
             vec3 bc = evalPalette(bp.y * 0.04 + t * 0.05, uPalA, uPalB, uPalC, uPalD);
             col += bc * bline * smoothstep(26.0, 12.0, abs(bp.x)) * smoothstep(15.0, 8.0, abs(bp.y));
 
@@ -529,8 +535,12 @@ vec3 renderTetrisBackdrop(vec3 ro, vec3 rd, float t) {
                 if (age < 1.2 && inten > 0.05) {
                     float dy = abs(bp.y - uClearBursts[i].x);
                     float wave = exp(-abs(dy - age * 14.0) * 3.5) * (1.0 - age / 1.2) * inten;
+                    float extraFx = clamp((inten - 1.15) * 1.1, 0.0, 1.0);
+                    float distR = length(vec2(bp.x * 0.45, dy));
+                    float waveRing = exp(-abs(distR - age * 16.0) * 2.2) * (1.0 - age / 1.2) * extraFx * 0.75;
+                    float coreFlash = exp(-dy * 2.2) * exp(-age * 6.5) * extraFx * 0.95;
                     vec3 wc = evalPalette(uClearBursts[i].w + age * 0.6, uPalA, uPalB, uPalC, uPalD) + vec3(0.35);
-                    col += wc * wave * 0.95;
+                    col += wc * (wave * 0.95 + waveRing + coreFlash);
                 }
             }
         }
@@ -1133,21 +1143,24 @@ void main() {
         return;
     }
 
-    vec3 tailPos = worldPos - worldVel * ((uTheme == 14 || uTheme == 16) ? 0.036 : ((uTheme == 9 || uTheme == 10) ? 0.030 : 0.022));
+    float tailStep = (uTheme == 14) ? 0.044 : ((uTheme == 16) ? 0.036 : ((uTheme == 9 || uTheme == 10) ? 0.030 : 0.022));
+    vec3 tailPos = worldPos - worldVel * tailStep;
     vec4 clipTail = uViewProj * vec4(tailPos, 1.0);
 
     vec2 ndcHead = clipHead.xy / clipHead.w;
     vec2 ndcTail = (clipTail.w > 0.08) ? (clipTail.xy / clipTail.w) : ndcHead;
 
     vec2 screenDelta = (ndcHead - ndcTail) * (uResolution * 0.5);
-    float maxStreak = (uTheme == 14 || uTheme == 16) ? 36.0 : ((uTheme == 9 || uTheme == 10) ? 28.0 : 20.0);
+    float maxStreak = (uTheme == 14) ? 44.0 : ((uTheme == 16) ? 36.0 : ((uTheme == 9 || uTheme == 10) ? 28.0 : 20.0));
     float streakLen = clamp(length(screenDelta), 0.0, maxStreak);
     vec2 dir = (streakLen > 0.25) ? normalize(screenDelta) : vec2(1.0, 0.0);
     vec2 perp = vec2(-dir.y, dir.x);
 
     float distFactor = clamp(10.0 / clipHead.w, 0.35, 2.0);
     float resScale = min(uResolution.y / 720.0, 1.35);
+    float fwSparkle = (uTheme == 14) ? fract(p.posLife.w) : 0.0;
     float radiusPx = clamp(p.velSize.w * 0.42 * distFactor * resScale, 0.85, 3.8);
+    if (uTheme == 14) radiusPx *= (1.0 + fwSparkle * 0.65);
     float halfLenPx = radiusPx + streakLen * 0.52;
 
     vec2 offsetPx = dir * (c.x * halfLenPx) + perp * (c.y * radiusPx);
@@ -1175,16 +1188,36 @@ void main() {
                                     vec3(1.00, 0.10, 0.78), vec3(0.25, 1.00, 0.95));
         palCol = mix(oceanCol, palCol, 0.25);
     } else if (uTheme == 14) {
-        float shellHue = floor(p.extra.z * 24.0) * 0.23 + p.extra.y * 0.14 + uTime * 0.05;
-        vec3 fwCol = evalPalette(shellHue, uPalA, uPalB, uPalC, uPalD);
-        int m = int(floor(p.extra.z * 24.0)) & 7;
-        if (m == 1 || m == 7) {
-            vec3 goldWillow = evalPalette(p.extra.y * 0.4 + p.colorSeed.y * 0.25,
-                                          vec3(1.00, 0.88, 0.14), vec3(1.00, 0.42, 0.04),
-                                          vec3(1.00, 0.14, 0.56), vec3(0.04, 0.96, 1.00));
-            fwCol = mix(fwCol, goldWillow, 0.68);
+        int m = int(floor(p.extra.w + 0.01));
+        float shellHue = fract(p.extra.w);
+        int colorMode = int(floor(p.posLife.w + 0.01));
+        vec3 fwCol;
+        if (colorMode == 2) {
+            fwCol = evalPalette(shellHue + p.extra.y * 0.16 + uTime * 0.04, uPalA, uPalB, uPalC, uPalD);
+        } else if (colorMode == 1) {
+            fwCol = evalPalette(shellHue + p.extra.y * 0.14,
+                                vec3(1.10, 0.94, 0.48), vec3(0.92, 0.98, 1.15),
+                                vec3(1.00, 0.54, 0.10), vec3(0.68, 0.86, 1.12));
+        } else {
+            fwCol = evalPalette(shellHue + p.extra.y * 0.16 + uTime * 0.04,
+                                vec3(1.00, 0.12, 0.48), vec3(1.00, 0.78, 0.04),
+                                vec3(0.02, 0.98, 0.82), vec3(0.32, 0.42, 1.00));
+            fwCol = mix(fwCol, palCol, 0.28);
         }
-        palCol = fwCol;
+        if (m == 1 || m == 8 || (m == 11 && p.extra.y >= 0.35)) {
+            vec3 goldCol = evalPalette(p.extra.y * 0.35 + p.colorSeed.y * 0.2,
+                                       vec3(1.05, 0.88, 0.16), vec3(1.00, 0.46, 0.04),
+                                       vec3(1.00, 0.80, 0.42), vec3(1.00, 0.22, 0.48));
+            fwCol = mix(fwCol, goldCol, 0.72);
+        } else if (m == 5) {
+            vec3 silverCol = mix(vec3(0.95, 1.00, 1.12), vec3(0.42, 0.82, 1.18), smoothstep(0.28, 0.95, p.extra.y));
+            fwCol = mix(silverCol, fwCol, (colorMode == 2) ? 0.35 : 0.18);
+        } else if (m == 6) {
+            fwCol = mix(fwCol, vec3(1.05, 1.08, 1.18), clamp(fwSparkle * 0.85, 0.0, 0.85));
+        } else if (m == 4) {
+            fwCol = mix(vec3(1.08, 0.62, 0.06), fwCol * 1.15, smoothstep(0.15, 0.85, p.extra.y));
+        }
+        palCol = fwCol + vec3(0.25, 0.25, 0.30) * (fwSparkle * 0.55);
     } else if (uTheme == 16) {
         float role = p.colorSeed.z;
         if (role >= 0.62 && role < 0.84) {
@@ -1208,9 +1241,13 @@ void main() {
         palCol = mix(seaCol, palCol, 0.25);
     } else if (uTheme == 18) {
         palCol = evalPalette(angHue * 1.2 + length(worldPos) * 0.04 + uTime * 0.08, uPalA, uPalB, uPalC, uPalD);
+    } else if (uTheme == 19) {
+        palCol = evalPalette(p.colorSeed.z * 0.8 + worldPos.x * 0.03 + uTime * 0.05,
+                             vec3(1.00, 0.86, 0.14), vec3(1.00, 0.34, 0.68),
+                             vec3(0.18, 0.96, 0.48), vec3(1.00, 0.62, 0.08));
     }
     vColor = palCol * (0.78 + 0.68 * p.colorSeed.y);
-    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15) ? smoothstep(0.32, 1.1, p.colorSeed.y) : ((uTheme == 17) ? 0.65 : ((uTheme == 18) ? 0.36 : 1.0)));
+    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15) ? smoothstep(0.32, 1.1, p.colorSeed.y) : ((uTheme == 17) ? 0.65 : ((uTheme == 18) ? 0.36 : ((uTheme == 19) ? 0.52 : 1.0))));
     vAlpha = clamp(0.085 + 0.075 * distFactor, 0.05, 0.23) * themeFade;
 }
 )GLSL";
