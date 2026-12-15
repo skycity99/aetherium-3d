@@ -1,0 +1,67 @@
+#pragma once
+
+#include "gl_loader.h"
+#include <string>
+#include <vector>
+
+struct HudInfo {
+    int themeIndex = 0;
+    int themeCount = 8;
+    const char* themeName = "";
+    const char* paletteName = "";
+    float fps = 0.0f;
+    uint32_t particleCount = 150000;
+    bool autoCycle = true;
+    bool paused = false;
+    bool vsync = true;
+    int trailLevel = 2;   // 0..3
+    int bloomLevel = 1;   // 0..2
+    uint32_t seed = 1;
+
+    // Theme 9 (Hyper Tetris AI) live telemetry
+    bool isTetris = false;
+    int tetrisLines = 0;
+    int tetrisCombo = 0;
+    int tetrisConcurrent = 6;
+    const char* tetrisColorMode = "";
+
+    // Theme 16 (3D AI Snake Battle) & WASAPI Audio status
+    bool isSnake = false;
+    int snakeCount = 6;
+    int snakeScore = 0;
+    const char* snakeColorMode = "";
+    bool audioReactive = true;
+    bool audioLive = false;
+
+    const char* backendName = "GL";
+    int renderScalePct = 75;
+    const char* perfProfile = "BAL";
+};
+
+class HudRenderer {
+public:
+    bool Init();
+    void Shutdown();
+
+    void Render(int width, int height, const HudInfo& info, float accentR, float accentG, float accentB);
+
+private:
+    struct Vertex {
+        float x, y;
+        float u, v;
+        float r, g, b, a;
+    };
+
+    void AddRect(float x, float y, float w, float h, float r, float g, float b, float a);
+    void AddText(float x, float y, float scale, const std::string& text, float r, float g, float b, float a);
+    bool CompileShaderProgram();
+    void BuildFontTexture();
+
+    GLuint mProgram = 0;
+    GLuint mVao = 0;
+    GLuint mVbo = 0;
+    GLuint mFontTex = 0;
+    GLint mLocResolution = -1;
+    GLint mLocFontTex = -1;
+    std::vector<Vertex> mVertices;
+};
