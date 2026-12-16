@@ -232,7 +232,7 @@ if not exist "!T_OBJ!" mkdir "!T_OBJ!"
 cl /nologo /utf-8 /std:c++17 /EHsc /W4 /WX- /DUNICODE /D_UNICODE ^
     /I"%SRC_DIR%" /Fo"!T_OBJ!/" /Fd"!T_OBJ!/vc.pdb" ^
     !T_CFLAGS! ^
-    "%SRC_DIR%\main.cpp" "%SRC_DIR%\gl_loader.cpp" "%SRC_DIR%\engine_common.cpp" "%SRC_DIR%\engine.cpp" "%SRC_DIR%\hud.cpp" "%SRC_DIR%\tetris_scene.cpp" "%SRC_DIR%\snake_scene.cpp" "%SRC_DIR%\audio_reactive.cpp" "%SRC_DIR%\aquarium_scene.cpp" "%SRC_DIR%\garden_scene.cpp" "%SRC_DIR%\christmas_scene.cpp" "%SRC_DIR%\breakout_scene.cpp" ^
+    "%SRC_DIR%\main.cpp" "%SRC_DIR%\popup_menu.cpp" "%SRC_DIR%\gl_loader.cpp" "%SRC_DIR%\engine_common.cpp" "%SRC_DIR%\engine.cpp" "%SRC_DIR%\hud.cpp" "%SRC_DIR%\tetris_scene.cpp" "%SRC_DIR%\snake_scene.cpp" "%SRC_DIR%\audio_reactive.cpp" "%SRC_DIR%\aquarium_scene.cpp" "%SRC_DIR%\garden_scene.cpp" "%SRC_DIR%\christmas_scene.cpp" "%SRC_DIR%\breakout_scene.cpp" ^
     /Fe"!T_OUT!" ^
     /link !T_LDFLAGS! user32.lib gdi32.lib opengl32.lib dwmapi.lib shell32.lib ole32.lib
 
@@ -317,7 +317,7 @@ if not exist "!T_OBJ!" mkdir "!T_OBJ!"
 cl /nologo /utf-8 /std:c++17 /EHsc /W4 /WX- /DUNICODE /D_UNICODE /DAETHERIUM_DX11 ^
     /I"%SRC_DIR%" /I"%BUILD_DIR%" /Fo"!T_OBJ!/" /Fd"!T_OBJ!/vc.pdb" ^
     !T_CFLAGS! ^
-    "%SRC_DIR%\main.cpp" "%SRC_DIR%\engine_common.cpp" "%SRC_DIR%\dx11_engine.cpp" "%SRC_DIR%\dx11_hud.cpp" "%SRC_DIR%\tetris_scene.cpp" "%SRC_DIR%\snake_scene.cpp" "%SRC_DIR%\audio_reactive.cpp" "%SRC_DIR%\aquarium_scene.cpp" "%SRC_DIR%\garden_scene.cpp" "%SRC_DIR%\christmas_scene.cpp" "%SRC_DIR%\breakout_scene.cpp" ^
+    "%SRC_DIR%\main.cpp" "%SRC_DIR%\popup_menu.cpp" "%SRC_DIR%\engine_common.cpp" "%SRC_DIR%\dx11_engine.cpp" "%SRC_DIR%\dx11_hud.cpp" "%SRC_DIR%\tetris_scene.cpp" "%SRC_DIR%\snake_scene.cpp" "%SRC_DIR%\audio_reactive.cpp" "%SRC_DIR%\aquarium_scene.cpp" "%SRC_DIR%\garden_scene.cpp" "%SRC_DIR%\christmas_scene.cpp" "%SRC_DIR%\breakout_scene.cpp" ^
     /Fe"!T_OUT!" ^
     /link !T_LDFLAGS! user32.lib gdi32.lib d3d11.lib dxgi.lib dwmapi.lib shell32.lib ole32.lib
 

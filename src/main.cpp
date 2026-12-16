@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "engine.h"
+#include "popup_menu.h"
 
 namespace {
 
@@ -665,8 +666,7 @@ void ShowContextMenu(AppState& app, POINT screenPt) {
     AppendMenuW(root, MF_STRING, 5002, L"離開 (Exit)  [Esc]");
 
     SetForegroundWindow(app.hwnd);
-    BOOL cmd = TrackPopupMenuEx(root, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_RIGHTBUTTON,
-                                screenPt.x, screenPt.y, app.hwnd, nullptr);
+    int cmd = TrackScrollablePopupMenu(root, screenPt, app.hwnd);
     DestroyMenu(root);
 
     if (cmd >= 1001 && cmd < 1001 + EffectsEngine::kThemeCount) {
@@ -985,6 +985,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
         case WM_RBUTTONUP:
             if (app) {
+                bool wasRmbDown = app->rmbDown;
                 bool wasDragging = app->rmbDraggingGravity;
                 ULONGLONG elapsed = GetTickCount64() - app->rmbDownTickMs;
                 app->rmbDown = false;
@@ -992,7 +993,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 app->engine.OnMouseGravity(false, false, 0.0f, 0.0f);
                 if (!app->lmbDown) ReleaseCapture();
 
-                if (app->mode == RunMode::NormalWindow && !wasDragging && elapsed < 350) {
+                if (wasRmbDown && app->mode == RunMode::NormalWindow && !wasDragging && elapsed < 350) {
                     POINT screenPt{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
                     ClientToScreen(hwnd, &screenPt);
                     ShowContextMenu(*app, screenPt);
