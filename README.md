@@ -6,6 +6,18 @@
 
 ---
 
+## 📸 畫面預覽
+
+| Time Machine Stream（時光機粒子流） | Quantum Aurora Fluid（量子極光流體） | Hyper Tetris AI（超維俄羅斯方塊 AI） |
+| :---: | :---: | :---: |
+| ![Time Machine Stream](snap/2026-12-16_144206.png) | ![Quantum Aurora Fluid](snap/2026-12-16_144300.png) | ![Hyper Tetris AI](snap/2026-12-16_144359.png) |
+| **3D Matrix Digital Rain（3D 矩陣數位雨）** | **Audio Synthwave Canyon（合成波峽谷）** | **3D Neon Fireworks（3D 霓虹煙火秀）** |
+| ![3D Matrix Digital Rain](snap/2026-12-16_144440.png) | ![Audio Synthwave Canyon](snap/2026-12-16_144456.png) | ![3D Neon Fireworks](snap/2026-12-16_144537.png) |
+| **3D AI Snake Battle（3D AI 貪食蛇對戰）** | **Cyber Neon Aquarium（電子水族箱）** | **3D Hyper Breakout（3D 超維打磚塊）** |
+| ![3D AI Snake Battle](snap/2026-12-16_144558.png) | ![Cyber Neon Aquarium](snap/2026-12-16_144614.png) | ![3D Hyper Breakout](snap/2026-12-16_144631.png) |
+
+---
+
 ## ✨ 主要特色
 
 - **原生雙繪圖後端**：完整支援 **DirectX 11**（HLSL）與 **OpenGL 4.3**（GLSL），可自由編譯為獨立執行檔（`.exe`）或 Windows 螢幕保護程式（`.scr`）。

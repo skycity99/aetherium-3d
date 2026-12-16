@@ -6,6 +6,18 @@
 
 ---
 
+## 📸 Screenshots
+
+| Time Machine Stream | Quantum Aurora Fluid | Hyper Tetris AI |
+| :---: | :---: | :---: |
+| ![Time Machine Stream](snap/2026-12-16_144206.png) | ![Quantum Aurora Fluid](snap/2026-12-16_144300.png) | ![Hyper Tetris AI](snap/2026-12-16_144359.png) |
+| **3D Matrix Digital Rain** | **Audio Synthwave Canyon** | **3D Neon Fireworks** |
+| ![3D Matrix Digital Rain](snap/2026-12-16_144440.png) | ![Audio Synthwave Canyon](snap/2026-12-16_144456.png) | ![3D Neon Fireworks](snap/2026-12-16_144537.png) |
+| **3D AI Snake Battle** | **Cyber Neon Aquarium** | **3D Hyper Breakout** |
+| ![3D AI Snake Battle](snap/2026-12-16_144558.png) | ![Cyber Neon Aquarium](snap/2026-12-16_144614.png) | ![3D Hyper Breakout](snap/2026-12-16_144631.png) |
+
+---
+
 ## ✨ Key Features
 
 - **Dual Native Graphics Backends**: Full **DirectX 11** (HLSL) and **OpenGL 4.3** (GLSL) implementations, buildable as standalone executables (`.exe`) or Windows screensavers (`.scr`).
