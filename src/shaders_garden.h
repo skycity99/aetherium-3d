@@ -667,41 +667,6 @@ vec3 renderGardenBackdrop(vec3 ro, vec3 rd, float t) {
     }
     return col;
 }
-
-vec3 renderTheme(int themeId, vec3 ro, vec3 rd, float t) {
-    if (themeId == 0)  return renderTimeMachine(ro, rd, t);
-    if (themeId == 1)  return renderMilkyWay(rd, t);
-    if (themeId == 2)  return renderNebula(rd, t);
-    if (themeId == 3)  return renderPhysicsBackdrop(ro, rd, t);
-    if (themeId == 4)  return renderAurora(rd, t);
-    if (themeId == 5)  return renderChaosBackdrop(rd, t);
-    if (themeId == 6)  return renderMandalaBackdrop(rd, t);
-    if (themeId == 7)  return renderSupernovaBackdrop(rd, t);
-    if (themeId == 8)  return renderTetrisBackdrop(ro, rd, t);
-    if (themeId == 9)  return renderElectronsBackdrop(ro, rd, t);
-    if (themeId == 10) return renderCyberCity(ro, rd, t);
-    if (themeId == 11) return renderBoidsBackdrop(ro, rd, t);
-    if (themeId == 12) return renderMatrixBackdrop(ro, rd, t);
-    if (themeId == 13) return renderSynthwaveBackdrop(ro, rd, t);
-    if (themeId == 14) return renderFireworksBackdrop(ro, rd, t);
-    if (themeId == 15) return renderSnakeBackdrop(ro, rd, t);
-    if (themeId == 16) return renderBlackHoleBackdrop(ro, rd, t);
-    if (themeId == 17) return renderAquariumBackdrop(ro, rd, t);
-    if (themeId == 18) return renderKaleidoscope(ro, rd, t);
-    return renderGardenBackdrop(ro, rd, t);
-}
-
-void main() {
-    vec2 ndc = vUV * 2.0 - 1.0;
-    float aspect = uResolution.x / max(uResolution.y, 1.0);
-    vec3 rd = normalize(uCamForward + uCamRight * (ndc.x * aspect * 0.72) + uCamUp * (ndc.y * 0.72));
-    vec3 col = renderTheme(uTheme, uCamPos, rd, uTime);
-    if (uTransition < 0.999 && uPrevTheme != uTheme) {
-        vec3 prevCol = renderTheme(uPrevTheme, uCamPos, rd, uTime);
-        col = mix(prevCol, col, smoothstep(0.0, 1.0, uTransition));
-    }
-    FragColor = vec4(sanitizeColor(col), 1.0);
-}
 )GLSL";
 
 } // namespace shaders

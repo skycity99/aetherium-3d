@@ -29,6 +29,7 @@ PFNGLUSEPROGRAMPROC glUseProgram = nullptr;
 
 PFNGLGETUNIFORMLOCATIONPROC glGetUniformLocation = nullptr;
 PFNGLUNIFORM1IPROC glUniform1i = nullptr;
+PFNGLUNIFORM1UIPROC glUniform1ui = nullptr;
 PFNGLUNIFORM1FPROC glUniform1f = nullptr;
 PFNGLUNIFORM2FPROC glUniform2f = nullptr;
 PFNGLUNIFORM3FPROC glUniform3f = nullptr;
@@ -116,6 +117,7 @@ bool LoadAllGLFunctions(std::string& outError) {
 
     LoadRequired(mod, "glGetUniformLocation", glGetUniformLocation, missing);
     LoadRequired(mod, "glUniform1i", glUniform1i, missing);
+    LoadRequired(mod, "glUniform1ui", glUniform1ui, missing);
     LoadRequired(mod, "glUniform1f", glUniform1f, missing);
     LoadRequired(mod, "glUniform2f", glUniform2f, missing);
     LoadRequired(mod, "glUniform3f", glUniform3f, missing);

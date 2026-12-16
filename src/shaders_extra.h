@@ -370,7 +370,7 @@ vec3 renderAquariumBackdrop(vec3 ro, vec3 rd, float t) {
         vec3 col = vec3(0.002, 0.003, 0.008);
         if (rd.y < -0.02) {
             float tBot = (-8.35 - ro.y) / rd.y;
-            if (tBot > 0.0 && tBot < 110.0) {
+            if (tBot > 0.0 && tBot < 240.0) {
                 vec3 bp = ro + rd * tBot;
                 float dune = 0.45 * sin(bp.x * 0.22 + bp.z * 0.15) + 0.25 * cos(bp.z * 0.34 - bp.x * 0.11);
                 float n1 = fastNoise3(vec3(bp.xz * 0.42 + vec2(t * 0.22, -t * 0.15), t * 0.32));
@@ -378,7 +378,7 @@ vec3 renderAquariumBackdrop(vec3 ro, vec3 rd, float t) {
                 float causticNet = exp(-abs(n1 + n2 * 0.55) * 11.5);
                 vec3 sandDark = vec3(0.004, 0.006, 0.012) * (0.7 + 0.3 * dune);
                 vec3 caustWisp = vec3(0.01, 0.14, 0.20) * causticNet * 0.22;
-                float fade = exp(-tBot * 0.024);
+                float fade = exp(-tBot * 0.011);
                 col = mix(col, (sandDark + caustWisp) * fade, 0.85 * fade);
             }
         }
@@ -404,18 +404,18 @@ vec3 renderAquariumBackdrop(vec3 ro, vec3 rd, float t) {
     }
 
     if (rd.y > 0.05) {
-        float tSurf = (9.2 - ro.y) / rd.y;
-        if (tSurf > 0.0 && tSurf < 95.0) {
+        float tSurf = (13.8 - ro.y) / rd.y;
+        if (tSurf > 0.0 && tSurf < 220.0) {
             vec3 sp = ro + rd * tSurf;
             float n = fbm3(vec3(sp.xz * 0.28, t * 0.55));
             float caust = pow(clamp(1.0 - abs(n) * 3.8, 0.0, 1.0), 3.0);
-            col += vec3(0.18, 0.95, 1.25) * caust * 0.42 * exp(-tSurf * 0.018);
+            col += vec3(0.18, 0.95, 1.25) * caust * 0.42 * exp(-tSurf * 0.010);
         }
     }
 
     if (rd.y < -0.02) {
         float tBot = (-8.35 - ro.y) / rd.y;
-        if (tBot > 0.0 && tBot < 110.0) {
+        if (tBot > 0.0 && tBot < 240.0) {
             vec3 bp = ro + rd * tBot;
             float dune = 0.45 * sin(bp.x * 0.22 + bp.z * 0.15) + 0.25 * cos(bp.z * 0.34 - bp.x * 0.11);
             float n1 = fastNoise3(vec3(bp.xz * 0.42 + vec2(t * 0.22, -t * 0.15), t * 0.32));
@@ -423,7 +423,7 @@ vec3 renderAquariumBackdrop(vec3 ro, vec3 rd, float t) {
             float causticNet = exp(-abs(n1 + n2 * 0.55) * 9.5);
             vec3 sandBase = vec3(0.02, 0.12, 0.32) * (0.7 + 0.3 * dune);
             vec3 caustCol = vec3(0.06, 1.05, 1.28) * causticNet * 0.95;
-            float fade = exp(-tBot * 0.022);
+            float fade = exp(-tBot * 0.010);
             col = mix(col, col * 0.35 + (sandBase + caustCol) * fade, 0.85 * fade);
         }
     }
@@ -645,22 +645,22 @@ void computeAquariumParticles(uint id, inout vec3 pos, inout vec3 vel, inout flo
         vec3 c = curlNoise(pos * 0.24 + vec3(t * 0.12, -t * 0.08, t * 0.10));
         vel = mix(vel, c * 2.2 + vec3(cos(t * 0.4 + rnd * 6.0) * 0.6, 0.25 * sin(t + rnd * 8.0), 0.0), clamp(uDt * 3.5, 0.0, 1.0));
         pos += vel * uDt;
-        if (abs(pos.x) > 20.0 || abs(pos.y) > 9.5 || pos.z < -12.0 || pos.z > 9.0) {
-            pos = vec3((extra.x - 0.5) * 36.0, (extra.y - 0.5) * 16.0, -9.0 + rnd * 15.0);
+        if (abs(pos.x) > 46.0 || abs(pos.y) > 13.5 || pos.z < -28.0 || pos.z > 18.0) {
+            pos = vec3((extra.x - 0.5) * 86.0, (extra.y - 0.5) * 20.0 + 1.5, -26.0 + rnd * 42.0);
         }
         energy = 0.55 + 0.38 * sin(t * 2.8 + rnd * 15.0);
     } else if (role < 0.85) {
         vel = vec3(sin(t * 3.0 + rnd * 20.0) * 0.6, 2.4 + rnd * 2.6, cos(t * 2.4 + rnd * 15.0) * 0.4);
         pos += vel * uDt;
-        if (pos.y > 9.2 || abs(pos.x) > 19.5) {
-            float vent = (floor(extra.z * 4.0) - 1.5) * 8.5 + (extra.x - 0.5) * 2.5;
-            pos = vec3(vent, -8.2 + rnd * 0.6, -7.5 + extra.y * 12.0);
+        if (pos.y > 13.5 || abs(pos.x) > 46.0) {
+            float vent = (floor(extra.z * 6.0) - 2.5) * 14.5 + (extra.x - 0.5) * 4.5;
+            pos = vec3(vent, -8.2 + rnd * 0.6, -24.0 + extra.y * 38.0);
         }
         energy = 0.72 + 0.32 * rnd;
     } else {
-        float cx = (extra.x - 0.5) * 38.0 + sin(t * 0.8 + extra.y * 6.0) * 1.5;
-        float cy = 7.4 + sin(t * 1.6 + rnd * 10.0) * 0.6;
-        float cz = -8.0 + extra.y * 14.0;
+        float cx = (extra.x - 0.5) * 84.0 + sin(t * 0.8 + extra.y * 6.0) * 2.0;
+        float cy = 10.6 + sin(t * 1.6 + rnd * 10.0) * 0.8;
+        float cz = -24.0 + extra.y * 38.0;
         vel = (vec3(cx, cy, cz) - pos) * 3.5;
         pos += vel * uDt;
         energy = 0.70 + 0.45 * sin(t * 4.0 + rnd * 18.0);

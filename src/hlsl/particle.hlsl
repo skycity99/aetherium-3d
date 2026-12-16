@@ -155,9 +155,23 @@ PSIn VSMain(uint vid : SV_VertexID) {
         palCol = evalPalette(p.colorSeed.z * 0.8 + worldPos.x * 0.03 + uTime * 0.05,
                              float3(1.00, 0.86, 0.14), float3(1.00, 0.34, 0.68),
                              float3(0.18, 0.96, 0.48), float3(1.00, 0.62, 0.08));
+    } else if (uTheme == 20) {
+        if (p.colorSeed.z < 0.75) {
+            palCol = lerp(float3(0.96, 0.99, 1.18), float3(1.18, 1.22, 1.32), p.colorSeed.w);
+        } else {
+            palCol = evalPalette(p.colorSeed.z * 1.4 + uTime * 0.08,
+                                 float3(1.18, 0.88, 0.24), float3(1.15, 0.24, 0.38),
+                                 float3(0.24, 1.02, 0.56), float3(0.85, 0.94, 1.18));
+        }
+    } else if (uTheme == 21) {
+        palCol = lerp(
+            evalPalette(p.colorSeed.x * 1.8 + p.colorSeed.w * 0.9 + uTime * 0.14,
+                        float3(0.04, 0.96, 1.25), float3(0.10, 1.15, 0.56),
+                        float3(0.22, 0.65, 1.28), float3(1.18, 0.22, 0.42)),
+            float3(1.18, 0.92, 0.12), 0.22);
     }
     o.color = palCol * (0.78 + 0.68 * p.colorSeed.y);
-    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15) ? smoothstep(0.32, 1.1, p.colorSeed.y) : ((uTheme == 17) ? 0.65 : ((uTheme == 18) ? 0.36 : ((uTheme == 19) ? 0.52 : 1.0))));
+    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15 || uTheme == 21) ? smoothstep(0.32, 1.1, p.colorSeed.y) : ((uTheme == 17) ? 0.65 : ((uTheme == 18) ? 0.36 : ((uTheme == 19) ? 0.52 : ((uTheme == 20) ? 0.86 : 1.0)))));
     o.alpha = clamp(0.085 + 0.075 * distFactor, 0.05, 0.23) * themeFade;
     return o;
 }

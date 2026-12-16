@@ -1100,6 +1100,7 @@ layout(std430, binding = 0) readonly buffer Particles {
 };
 
 uniform mat4 uViewProj;
+uniform vec3 uCamPos;
 uniform vec2 uResolution;
 uniform float uTime;
 uniform int uTheme;
@@ -1245,9 +1246,23 @@ void main() {
         palCol = evalPalette(p.colorSeed.z * 0.8 + worldPos.x * 0.03 + uTime * 0.05,
                              vec3(1.00, 0.86, 0.14), vec3(1.00, 0.34, 0.68),
                              vec3(0.18, 0.96, 0.48), vec3(1.00, 0.62, 0.08));
+    } else if (uTheme == 20) {
+        if (p.colorSeed.z < 0.75) {
+            palCol = mix(vec3(0.96, 0.99, 1.18), vec3(1.18, 1.22, 1.32), p.colorSeed.w);
+        } else {
+            palCol = evalPalette(p.colorSeed.z * 1.4 + uTime * 0.08,
+                                 vec3(1.18, 0.88, 0.24), vec3(1.15, 0.24, 0.38),
+                                 vec3(0.24, 1.02, 0.56), vec3(0.85, 0.94, 1.18));
+        }
+    } else if (uTheme == 21) {
+        palCol = mix(
+            evalPalette(p.colorSeed.x * 1.8 + p.colorSeed.w * 0.9 + uTime * 0.14,
+                        vec3(0.04, 0.96, 1.25), vec3(0.10, 1.15, 0.56),
+                        vec3(0.22, 0.65, 1.28), vec3(1.18, 0.22, 0.42)),
+            vec3(1.18, 0.92, 0.12), 0.22);
     }
     vColor = palCol * (0.78 + 0.68 * p.colorSeed.y);
-    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15) ? smoothstep(0.32, 1.1, p.colorSeed.y) : ((uTheme == 17) ? 0.65 : ((uTheme == 18) ? 0.36 : ((uTheme == 19) ? 0.52 : 1.0))));
+    float themeFade = (uTheme == 0) ? 0.72 : ((uTheme == 8 || uTheme == 15 || uTheme == 21) ? smoothstep(0.32, 1.1, p.colorSeed.y) : ((uTheme == 17) ? 0.65 : ((uTheme == 18) ? 0.36 : ((uTheme == 19) ? 0.52 : ((uTheme == 20) ? 0.86 : 1.0)))));
     vAlpha = clamp(0.085 + 0.075 * distFactor, 0.05, 0.23) * themeFade;
 }
 )GLSL";
@@ -1341,6 +1356,7 @@ uniform sampler2D uBloomHalfTex;
 uniform sampler2D uBloomQuarterTex;
 uniform float uBloomStrength;
 uniform float uChromaticAmount;
+uniform int uHdrMode;
 
 vec3 acesFilm(vec3 x) {
     const float a = 2.51;
@@ -1379,27 +1395,45 @@ void main() {
     vec3 bloomQuarter = texture(uBloomQuarterTex, vUV).rgb;
 
     vec3 hdr = scene * 1.25 + trail * 1.38 + (bloomHalf * 0.48 + bloomQuarter * 0.58) * uBloomStrength;
+    if (uHdrMode > 0) {
+        hdr *= (uHdrMode > 1) ? 1.26 : 1.14;
+    }
 
     // Chroma-locked max-channel exponential rolloff + additive grey-haze strip
     float peak = max(hdr.r, max(hdr.g, hdr.b));
     vec3 mapped = vec3(0.0);
     if (peak > 1e-5) {
-        float mappedPeak = 1.0 - exp(-peak * 1.28);
+        float kExp = (uHdrMode > 0) ? ((uHdrMode > 1) ? 1.52 : 1.38) : 1.28;
+        float mappedPeak = 1.0 - exp(-peak * kExp);
+        if (uHdrMode > 0) {
+            mappedPeak *= smoothstep(0.010, 0.055, peak);
+        }
         mapped = hdr * (mappedPeak / peak);
     }
 
     float mn = min(mapped.r, min(mapped.g, mapped.b));
     float mx = max(mapped.r, max(mapped.g, mapped.b));
     if (mx > 0.015) {
-        float strip = mn * 0.48 * (1.0 - smoothstep(0.90, 0.995, mn));
+        float stripAmt = (uHdrMode > 0) ? 0.54 : 0.48;
+        float strip = mn * stripAmt * (1.0 - smoothstep(0.90, 0.995, mn));
         vec3 pure = max(mapped - vec3(strip), vec3(0.0));
         float newMx = max(pure.r, max(pure.g, pure.b));
         if (newMx > 1e-4) mapped = pure * (mx / newMx);
     }
 
     float outLuma = dot(mapped, lumaW);
-    mapped = clamp(mix(vec3(outLuma), mapped, 1.42), 0.0, 1.0);
-    mapped = pow(mapped, vec3(0.90));
+    float sat = (uHdrMode > 0) ? ((uHdrMode > 1) ? 1.58 : 1.48) : 1.42;
+    mapped = clamp(mix(vec3(outLuma), mapped, sat), 0.0, 1.0);
+    float gammaExp = (uHdrMode > 0) ? ((uHdrMode > 1) ? 0.84 : 0.87) : 0.90;
+    mapped = pow(mapped, vec3(gammaExp));
+    if (uHdrMode > 0) {
+        float lumaContrast = dot(mapped, lumaW);
+        float sCurve = lumaContrast * lumaContrast * (3.0 - 2.0 * lumaContrast);
+        float blendC = (uHdrMode > 1) ? 0.34 : 0.22;
+        if (lumaContrast > 1e-4) {
+            mapped = clamp(mapped * mix(1.0, sCurve / lumaContrast, blendC), 0.0, 1.0);
+        }
+    }
 
     // Subtle cinematic vignette
     float vig = 1.0 - r2 * 0.24;
@@ -1459,6 +1493,7 @@ layout(std430, binding = 1) readonly buffer TetrisCubes {
 };
 
 uniform mat4 uViewProj;
+uniform vec3 uCamPos;
 
 out vec3 vNormal;
 out vec2 vFaceUV;
@@ -1468,6 +1503,7 @@ out float vAlpha;
 out float vStyle;
 out float vGlow;
 out float vFlash;
+out float vSeed;
 
 vec3 rotateXYZ(vec3 p, vec3 r) {
     float cx = cos(r.x), sx = sin(r.x);
@@ -1501,6 +1537,39 @@ void main() {
     else                   { localPos = vec3( uv.x, -1.0,  uv.y); localN = vec3( 0.0, -1.0,  0.0); }
 
     TetrisCube c = cubes[instId];
+    float st = c.scaleType.w;
+    if (st >= 3.5 && st < 5.5) {
+        // Round camera-facing orb / plasma trail billboard (only faceId == 0u emits 1 quad)
+        if (faceId > 0u) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vNormal = vec3(0.0, 0.0, 1.0);
+            vFaceUV = vec2(0.0);
+            vWorldPos = c.posAlpha.xyz;
+            vColor = c.colorFlash.rgb;
+            vAlpha = 0.0;
+            vStyle = st;
+            vGlow = 0.0;
+            vFlash = 0.0;
+            vSeed = 0.0;
+            return;
+        }
+        vec3 toCam = normalize(uCamPos - c.posAlpha.xyz + vec3(0.0, 0.0, 1e-5));
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam) + vec3(1e-5, 0.0, 0.0));
+        vec3 up = cross(toCam, right);
+        vec3 worldP = c.posAlpha.xyz + right * (uv.x * c.scaleType.x * 0.5) + up * (uv.y * c.scaleType.y * 0.5);
+        gl_Position = uViewProj * vec4(worldP, 1.0);
+        vNormal = toCam;
+        vFaceUV = uv;
+        vWorldPos = worldP;
+        vColor = c.colorFlash.rgb;
+        vAlpha = c.posAlpha.w;
+        vStyle = st;
+        vGlow  = c.rotGlow.w;
+        vFlash = c.colorFlash.w;
+        vSeed  = c.rotGlow.x;
+        return;
+    }
+
     vec3 scaled = localPos * (c.scaleType.xyz * 0.5);
     vec3 rotP   = rotateXYZ(scaled, c.rotGlow.xyz);
     vec3 rotN   = normalize(rotateXYZ(localN, c.rotGlow.xyz));
@@ -1515,6 +1584,7 @@ void main() {
     vStyle = c.scaleType.w;
     vGlow  = c.rotGlow.w;
     vFlash = c.colorFlash.w;
+    vSeed  = 0.0;
 }
 )GLSL";
 
@@ -1527,6 +1597,7 @@ in float vAlpha;
 in float vStyle;
 in float vGlow;
 in float vFlash;
+in float vSeed;
 
 uniform vec3 uCamPos;
 uniform float uTime;
@@ -1558,10 +1629,107 @@ void main() {
         return;
     }
 
-    if (vStyle >= 2.5) {
+    if (vStyle >= 2.5 && vStyle < 3.5) {
         // 3D Tumbling Crystal Shatter Shard
         float rim = smoothstep(0.62, 0.98, maxEdge);
         vec3 col = mix(vColor, vec3(1.6, 1.5, 1.7), vFlash + fresnel * 0.45) * (0.75 + rim * 0.95) * vGlow;
+        FragColor = vec4(sanitizeColor(col), vAlpha);
+        return;
+    }
+
+    if (vStyle >= 3.5 && vStyle < 4.5) {
+        // High-contrast 3D Tesla Lightning Sphere (dark glass shell + razor-sharp electric arcs)
+        float r2 = dot(vFaceUV, vFaceUV);
+        if (r2 > 1.0) discard;
+        float r = sqrt(r2);
+        float nz = sqrt(max(1.0 - r2, 0.0));
+        vec3 sphN = normalize(vec3(vFaceUV, nz));
+
+        vec3 Ls = normalize(vec3(-0.42, 0.62, 0.66));
+        float diffS = max(dot(sphN, Ls), 0.0);
+        float spec1 = pow(max(dot(reflect(-Ls, sphN), vec3(0.0, 0.0, 1.0)), 0.0), 42.0);
+        float spec2 = pow(max(dot(reflect(-normalize(vec3(0.55, -0.45, 0.70)), sphN), vec3(0.0, 0.0, 1.0)), 0.0), 22.0);
+        float rim = pow(1.0 - nz, 3.0);
+        vec3 darkGlass = vColor * (0.032 + 0.06 * diffS + 0.12 * exp(-r2 * 2.8));
+
+        float pulse = 0.88 + 0.12 * sin(uTime * 28.0 + vSeed * 19.0);
+        float coreHot = exp(-r2 * 30.0) * pulse;
+        float coreAura = exp(-r2 * 10.5) * 0.38;
+
+        float tSnap = floor(uTime * 20.0 + vSeed * 13.0);
+        float boltCore = 0.0;
+        float boltGlow = 0.0;
+        float tipSparks = 0.0;
+        for (int k = 0; k < 3; ++k) {
+            float fk = float(k);
+            float jitter = sin(tSnap * (3.7 + fk * 1.9) + vSeed * 11.3 + fk * 5.1) * 0.42;
+            float baseAng = fk * 2.094395 + uTime * (1.8 + 0.35 * fk) + vSeed * 6.28318 + jitter;
+            float cs = cos(-baseAng);
+            float sn = sin(-baseAng);
+            float lx = vFaceUV.x * cs - vFaceUV.y * sn;
+            float ly = vFaceUV.x * sn + vFaceUV.y * cs;
+            if (lx > 0.0) {
+                float ph1 = tSnap * 5.3 + fk * 7.1 + vSeed * 9.7;
+                float ph2 = tSnap * 11.7 - fk * 4.3 + vSeed * 3.1;
+                float kink = (sin(lx * 13.0 + ph1) * 0.115
+                            + sin(lx * 29.0 + ph2) * 0.058
+                            + sin(lx * 59.0 - ph1 * 1.7) * 0.026)
+                           * smoothstep(0.0, 0.18, lx) * (1.0 - 0.18 * lx);
+                float dBolt = abs(ly - kink);
+                float spanMask = smoothstep(0.02, 0.10, lx) * smoothstep(0.97, 0.86, lx);
+                boltCore += exp(-dBolt * 21.0) * spanMask;
+                boltGlow += exp(-dBolt * 8.5) * spanMask;
+                tipSparks += exp(-length(vec2(lx - 0.89, ly - kink)) * 18.0);
+            }
+        }
+
+        float ang = atan(vFaceUV.y, vFaceUV.x + 1e-6);
+        float rimJitter = sin(ang * 7.0 + tSnap * 4.3 + vSeed * 8.0) * 0.032
+                        + sin(ang * 15.0 - tSnap * 8.9) * 0.016;
+        float rimArc = exp(-abs(r - (0.88 + rimJitter)) * 24.0)
+                     * (0.55 + 0.45 * sin(ang * 5.0 - uTime * 22.0 + vSeed * 12.0));
+
+        float edgeMask = smoothstep(1.0, 0.91, r);
+        vec3 electricWhite = mix(vColor, vec3(1.85, 1.95, 2.15), 0.76) * 1.15;
+        vec3 boltCol = vColor * (min(boltGlow, 2.0) * 0.85 + coreAura + rim * 1.15 + rimArc * 0.90)
+                     + electricWhite * (min(boltCore, 1.8) * 1.35 + coreHot * 1.55
+                                      + min(tipSparks, 1.5) * 0.95 + rimArc * 0.65
+                                      + spec1 * 1.15 + spec2 * 0.35);
+        vec3 col = (darkGlass + boltCol) * edgeMask;
+        col = mix(col, vec3(2.2, 2.3, 2.5), vFlash * 0.35) * vGlow;
+        FragColor = vec4(sanitizeColor(col), clamp(edgeMask * vAlpha, 0.0, 1.0));
+        return;
+    }
+
+    if (vStyle >= 4.5 && vStyle < 5.5) {
+        // Round Glowing Plasma Comet Trail / Vortex Halo
+        float r2 = dot(vFaceUV, vFaceUV);
+        if (r2 > 1.0) discard;
+        float r = sqrt(r2);
+        float soft = exp(-r2 * 3.6) * smoothstep(1.0, 0.12, r);
+        float core = exp(-r2 * 10.0);
+        vec3 col = (vColor * soft * 0.95 + mix(vColor, vec3(1.3, 1.5, 1.7), 0.45) * core * 0.85) * vGlow;
+        FragColor = vec4(sanitizeColor(col), clamp(soft * vAlpha, 0.0, 1.0));
+        return;
+    }
+
+    if (vStyle >= 5.5) {
+        // Crystal-Clear 3D Cut Glass Brick (translucent jewel body + bright chamfer + crisp seam)
+        float outerSeam = 1.0 - smoothstep(0.91, 0.99, maxEdge) * 0.78;
+        float bevelRidge = smoothstep(0.76, 0.86, maxEdge) * (1.0 - smoothstep(0.89, 0.96, maxEdge));
+        vec3 L = normalize(vec3(0.32, 0.78, 0.65));
+        float diff = 0.48 + 0.52 * max(dot(N, L), 0.0);
+        vec2 causticOff = vFaceUV - vec2(0.12, -0.18);
+        float innerTrans = 0.78 + 0.36 * exp(-dot(causticOff, causticOff) * 1.45);
+        float diag = vFaceUV.y - vFaceUV.x * 0.62;
+        float glassSheen = smoothstep(0.16, 0.86, diag) * 0.34 + smoothstep(0.56, 0.92, diag) * 0.24;
+        float spec = pow(max(dot(reflect(-L, N), V), 0.0), 30.0) * 0.52;
+        float glassRim = fresnel * 0.34;
+        vec3 crystalBody = vColor * (0.46 + 0.58 * diff) * innerTrans;
+        vec3 crystalShine = mix(vColor * 1.22, vec3(1.52, 1.60, 1.70), 0.56)
+                          * (bevelRidge * 0.58 + glassSheen * ((abs(N.z) > 0.5) ? 0.52 : 0.24) + spec + glassRim);
+        vec3 col = (crystalBody + crystalShine) * outerSeam * vGlow;
+        col = mix(col, vec3(2.1, 2.1, 2.3), vFlash);
         FragColor = vec4(sanitizeColor(col), vAlpha);
         return;
     }

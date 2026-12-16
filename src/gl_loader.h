@@ -134,6 +134,7 @@ typedef void (APIENTRY* PFNGLUSEPROGRAMPROC)(GLuint program);
 
 typedef GLint (APIENTRY* PFNGLGETUNIFORMLOCATIONPROC)(GLuint program, const GLchar* name);
 typedef void (APIENTRY* PFNGLUNIFORM1IPROC)(GLint location, GLint v0);
+typedef void (APIENTRY* PFNGLUNIFORM1UIPROC)(GLint location, GLuint v0);
 typedef void (APIENTRY* PFNGLUNIFORM1FPROC)(GLint location, GLfloat v0);
 typedef void (APIENTRY* PFNGLUNIFORM2FPROC)(GLint location, GLfloat v0, GLfloat v1);
 typedef void (APIENTRY* PFNGLUNIFORM3FPROC)(GLint location, GLfloat v0, GLfloat v1, GLfloat v2);
@@ -186,6 +187,7 @@ extern PFNGLUSEPROGRAMPROC glUseProgram;
 
 extern PFNGLGETUNIFORMLOCATIONPROC glGetUniformLocation;
 extern PFNGLUNIFORM1IPROC glUniform1i;
+extern PFNGLUNIFORM1UIPROC glUniform1ui;
 extern PFNGLUNIFORM1FPROC glUniform1f;
 extern PFNGLUNIFORM2FPROC glUniform2f;
 extern PFNGLUNIFORM3FPROC glUniform3f;

@@ -321,6 +321,71 @@ void computeGardenParticles(uint id, inout vec3 pos, inout vec3 vel, inout float
     }
 }
 
+void computeChristmasParticles(uint id, inout vec3 pos, inout vec3 vel, inout float energy, vec4 seedData, vec4 extra) {
+    float t = uTime;
+    float role = seedData.z;
+    float rnd = seedData.w;
+    vec2 wind = uClearBursts[0].xy;
+    float snowFactor = clamp(uClearBursts[0].z, 0.4, 2.2);
+    vec3 santaPos = uClearBursts[1].xyz;
+
+    if (role < 0.75) {
+        vec3 c = curlNoise(pos * 0.18 + vec3(t * 0.16, -t * 0.10, t * 0.12));
+        vec3 snowVel = vec3(wind.x * 1.8 + c.x * 1.2, -1.55 * snowFactor + c.y * 0.35, wind.y * 1.5 + c.z * 1.1);
+        vel = mix(vel, snowVel, clamp(uDt * 3.5, 0.0, 1.0));
+        pos += vel * uDt;
+        if (abs(pos.x) > 30.0 || pos.y < -7.5 || pos.y > 16.5 || pos.z < -26.0 || pos.z > 12.0) {
+            pos = vec3((extra.x - 0.5) * 58.0, 12.0 + extra.y * 4.2, -25.0 + rnd * 36.0);
+        }
+        energy = 0.62 + 0.35 * sin(t * 2.5 + rnd * 14.0);
+    } else {
+        float ang = extra.x * TAU + t * (0.45 + rnd * 0.35);
+        float r = 1.5 + extra.y * 12.0;
+        vec3 center = (role > 0.88) ? santaPos : vec3(0.0, -2.5, -3.5);
+        vec3 tgt = center + vec3(cos(ang) * r, sin(t * 1.4 + rnd * 10.0) * 2.8, sin(ang) * r * 0.7);
+        vel = (tgt - pos) * 2.6;
+        pos += vel * uDt;
+        energy = 0.75 + 0.55 * sin(t * 5.0 + rnd * 20.0);
+    }
+}
+
+void computeBreakoutParticles(uint id, inout vec3 pos, inout vec3 vel, inout float energy, vec4 seedData, vec4 extra) {
+    float t = uTime;
+    float role = seedData.z;
+    float rnd = seedData.w;
+
+    int slice = int(id & 3u);
+    vec4 burst = uClearBursts[slice];
+    if (burst.z < 0.075 && burst.w > 0.05 && role < 0.84) {
+        pos = vec3(burst.x + (extra.x - 0.5) * 1.8, burst.y + (rnd - 0.5) * 0.7, (extra.y - 0.5) * 1.2);
+        float ang = rnd * TAU * 3.0 + extra.z * TAU;
+        float spd = (6.0 + 16.5 * extra.y) * burst.w;
+        vel = vec3(cos(ang) * spd, sin(ang) * spd + 2.5, (rnd - 0.15) * spd * 1.25);
+        energy = 1.85 + 0.85 * burst.w;
+        return;
+    }
+
+    if (role < 0.84) {
+        vec3 c = curlNoise(pos * 0.24 + vec3(t * 0.25));
+        vel = vel * 0.962 + (c * 5.2 + vec3(0.0, -3.2, 0.0)) * uDt;
+        pos += vel * uDt;
+        energy = max(0.32, energy - uDt * 0.70);
+        if (abs(pos.x) > 22.0 || abs(pos.y) > 13.5 || pos.z < -16.0 || pos.z > 18.0) {
+            pos = vec3((extra.x - 0.5) * 35.0, (extra.y - 0.5) * 19.0, -2.5 - rnd * 8.0);
+            vel = vec3((extra.z - 0.5) * 2.4, 1.0 + rnd * 2.2, 0.0);
+            energy = 0.45;
+        }
+    } else {
+        float lane = floor(extra.x * 8.0) - 3.5;
+        float px = lane * 4.8 + sin(t * 1.2 + rnd * 6.0) * 0.35;
+        float py = mix(-9.6, 9.8, fract(extra.y + t * (0.14 + rnd * 0.10)));
+        vec3 target = vec3(px, py, -1.6);
+        vel = (target - pos) * 3.2;
+        pos += vel * uDt;
+        energy = 0.55 + 0.40 * sin(t * 4.5 + rnd * 14.0);
+    }
+}
+
 void main() {
     uint id = gl_GlobalInvocationID.x;
     if (int(id) >= uParticleCount) return;
@@ -351,7 +416,9 @@ void main() {
     else if (uTheme == 16) computeBlackHole(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 17) computeAquariumParticles(id, pos, vel, energy, p.colorSeed, p.extra);
     else if (uTheme == 18) computeKaleidoscope(id, pos, vel, energy, p.colorSeed, p.extra);
-    else                   computeGardenParticles(id, pos, vel, energy, p.colorSeed, p.extra);
+    else if (uTheme == 19) computeGardenParticles(id, pos, vel, energy, p.colorSeed, p.extra);
+    else if (uTheme == 20) computeChristmasParticles(id, pos, vel, energy, p.colorSeed, p.extra);
+    else                   computeBreakoutParticles(id, pos, vel, energy, p.colorSeed, p.extra);
 
     if (abs(uMouseWorld.w) > 0.01) {
         vec3 toMouse = uMouseWorld.xyz - pos;
@@ -365,7 +432,8 @@ void main() {
 
     if (any(isnan(pos)) || any(isinf(pos))) pos = vec3(0.0);
     if (any(isnan(vel)) || any(isinf(vel))) vel = vec3(0.0);
-    if (uTheme != 0) pos = clamp(pos, vec3(-34.0), vec3(34.0));
+    if (uTheme == 17) pos = clamp(pos, vec3(-54.0), vec3(54.0));
+    else if (uTheme != 0) pos = clamp(pos, vec3(-34.0), vec3(34.0));
     vel = clamp(vel, vec3(-45.0), vec3(45.0));
     energy = clamp(energy, 0.2, 3.5);
 

@@ -25,7 +25,9 @@ static const char* kThemeNames[EffectsEngine::kThemeCount] = {
     "GARGANTUA BLACK HOLE",
     "CYBER NEON AQUARIUM",
     "DREAM KALEIDOSCOPE",
-    "BLOOMING GARDEN"
+    "BLOOMING GARDEN",
+    "MERRY MAX",
+    "3D HYPER BREAKOUT"
 };
 
 static const PaletteDef kPalettes[EffectsEngine::kPaletteCount] = {
@@ -57,6 +59,9 @@ void EffectsEngine::SetTheme(int idx) {
     }
     if (idx == 19) {
         mGarden.RandomizeGardenLayout(NextEntropySeed());
+    }
+    if (idx == 20) {
+        mChristmas.RandomizeVillageLayout(NextEntropySeed());
     }
 }
 
@@ -101,6 +106,8 @@ void EffectsEngine::MutateParameters() {
     mSnake.Mutate(nextSeed + 19u);
     mAquarium.Mutate(nextSeed + 31u);
     mGarden.Mutate(NextEntropySeed());
+    mChristmas.Mutate(NextEntropySeed());
+    mBreakout.Mutate(NextEntropySeed());
     mFireworks.seedOffset = static_cast<float>(NextEntropySeed() & 1023u) * 0.137f;
     TriggerKaleidoscopeMorph();
 }
@@ -190,7 +197,7 @@ void EffectsEngine::OnOrbitDrag(float dx, float dy) {
 }
 
 void EffectsEngine::OnZoom(float wheelDelta) {
-    mCamDist = math3d::clamp(mCamDist - wheelDelta * 1.15f, 6.5f, 34.0f);
+    mCamDist = math3d::clamp(mCamDist - wheelDelta * 1.35f, 6.5f, 64.0f);
 }
 
 void EffectsEngine::OnMouseGravity(bool active, bool repulse, float normX, float normY) {
@@ -239,11 +246,11 @@ bool EffectsEngine::IsCameraDirectorActiveForTheme(int themeIdx) const {
     if (mCamAutoMode == CameraAutoMode::Off) return false;
     if (mCamAutoScope == CameraAutoScope::AllThemes) return true;
     if (mCamAutoScope == CameraAutoScope::CoreThree) {
-        return themeIdx == 14 || themeIdx == 17 || themeIdx == 19;
+        return themeIdx == 14 || themeIdx == 17 || themeIdx == 19 || themeIdx == 20 || themeIdx == 21;
     }
     return themeIdx == 1 || themeIdx == 2 || themeIdx == 9 || themeIdx == 10 ||
            themeIdx == 11 || themeIdx == 12 || themeIdx == 13 || themeIdx == 14 ||
-           themeIdx == 16 || themeIdx == 17 || themeIdx == 19;
+           themeIdx == 16 || themeIdx == 17 || themeIdx == 19 || themeIdx == 20 || themeIdx == 21;
 }
 
 void EffectsEngine::UpdateCameraDirector(float dt) {
@@ -333,23 +340,25 @@ void EffectsEngine::ComputeCamera(math3d::Vec3& outPos, math3d::Vec3& outFwd, ma
             };
         }
 
-        if (mTheme == 8 || mTheme == 15) {
-            float halfH = (mTheme == 15) ? 11.2f : 10.7f;
-            float halfW = (mTheme == 15) ? 19.6f : 18.6f;
+        if (mTheme == 8 || mTheme == 15 || mTheme == 21) {
+            float halfH = (mTheme == 8) ? 10.7f : 11.2f;
+            float halfW = (mTheme == 8) ? 18.6f : 19.6f;
             float minDistH = halfH / 0.72f;
             float minDistW = halfW / std::max(aspect * 0.72f, 0.35f);
             float baseDist = math3d::clamp(std::max(minDistH, minDistW), 10.5f, 38.0f);
-            float shake = (mTheme == 15) ? mSnake.GetCameraShake() : mTetris.GetCameraShake();
+            float shake = (mTheme == 15) ? mSnake.GetCameraShake()
+                        : ((mTheme == 21) ? mBreakout.GetCameraShake() : mTetris.GetCameraShake());
             float extraShake = std::max(0.0f, shake - 0.35f);
-            float baseAmp = shake * 0.45f;
-            float boostAmp = extraShake * (0.95f + 0.85f * extraShake);
+            float baseAmp = (mTheme == 21) ? (shake * 0.28f) : (shake * 0.45f);
+            float boostAmp = (mTheme == 21) ? 0.0f : (extraShake * (0.95f + 0.85f * extraShake));
             float sx = std::sin(mTime * 57.0f) * baseAmp + (std::sin(mTime * 71.0f) * 0.70f + std::sin(mTime * 113.0f) * 0.30f) * boostAmp;
             float sy = std::cos(mTime * 63.0f) * baseAmp + (std::cos(mTime * 83.0f) * 0.70f + std::sin(mTime * 127.0f) * 0.30f) * boostAmp;
-            float shakeRoll = std::sin(mTime * 61.0f) * extraShake * 0.068f;
-            float shakeKickZ = extraShake * 1.45f;
+            float shakeRoll = (mTheme == 21) ? 0.0f : (std::sin(mTime * 61.0f) * extraShake * 0.068f);
+            float shakeKickZ = (mTheme == 21) ? 0.0f : (extraShake * 1.45f);
             math3d::Vec3 tgt{ sx * 0.3f, sy * 0.3f, 0.0f };
             if (!active) {
-                CamShotPose mp = orbitPose(tgt, 0.0f, 0.0f, std::max(8.5f, baseDist - shakeKickZ), shakeRoll);
+                float idlePitch = (mTheme == 21) ? -0.10f : 0.0f;
+                CamShotPose mp = orbitPose(tgt, 0.0f, idlePitch, std::max(8.5f, baseDist - shakeKickZ), shakeRoll);
                 mp.pos.x += sx * 1.15f;
                 mp.pos.y += sy * 1.15f;
                 return mp;
@@ -357,15 +366,15 @@ void EffectsEngine::ComputeCamera(math3d::Vec3& outPos, math3d::Vec3& outFwd, ma
             float yaw = 0.0f, pitch = 0.0f, distMul = 1.0f, roll = 0.0f;
             if (shot == 0) {
                 yaw = std::sin(t * 0.32f) * 0.16f * dyn;
-                pitch = std::cos(t * 0.24f) * 0.08f * dyn;
+                pitch = ((mTheme == 21) ? -0.10f : 0.0f) + std::cos(t * 0.24f) * 0.08f * dyn;
             } else if (shot == 1) {
                 yaw = 0.24f * dyn + std::sin(t * 0.28f) * 0.10f;
                 pitch = 0.14f + std::cos(t * 0.22f) * 0.06f;
                 distMul = 0.92f;
-                roll = std::sin(t * 0.30f) * 0.04f * dyn;
+                roll = std::sin(t * 0.30f) * ((mTheme == 21) ? 0.025f : 0.04f) * dyn;
             } else if (shot == 2) {
-                yaw = -0.22f * dyn + std::sin(t * 0.26f) * 0.10f;
-                pitch = -0.10f + std::sin(t * 0.20f) * 0.08f;
+                yaw = ((mTheme == 21) ? -0.12f : -0.22f) * dyn + std::sin(t * 0.26f) * 0.10f;
+                pitch = ((mTheme == 21) ? -0.24f : -0.10f) + std::sin(t * 0.20f) * 0.08f;
                 distMul = 0.90f;
             } else {
                 yaw = std::sin(t * 0.22f) * 0.28f * dyn;
@@ -453,28 +462,29 @@ void EffectsEngine::ComputeCamera(math3d::Vec3& outPos, math3d::Vec3& outFwd, ma
         }
 
         if (mTheme == 17) {
-            // Cyber Neon Aquarium: 4 underwater camera shots
-            math3d::Vec3 tgt{0.0f, -0.3f, -1.0f};
-            if (!active) return orbitPose(tgt, 0.0f, 0.05f, 21.5f);
+            // Cyber Neon Aquarium: 4 underwater camera shots scaled dynamically by Tank Size
+            float ts = mAquarium.GetTankScale();
+            math3d::Vec3 tgt{0.0f, -0.3f, -1.2f * ts};
+            if (!active) return orbitPose(tgt, 0.0f, 0.06f, 22.0f * ts);
             if (shot == 0) {
                 float yaw = std::sin(t * 0.18f) * 0.42f * dyn;
-                float pitch = 0.05f + std::cos(t * 0.15f) * 0.08f;
-                return orbitPose({0.0f, -0.3f, -1.2f}, yaw, pitch, 21.2f);
+                float pitch = 0.06f + std::cos(t * 0.15f) * 0.08f;
+                return orbitPose(tgt, yaw, pitch, 22.0f * ts);
             } else if (shot == 1) {
                 // Dive inside schooling neon fish
-                float x = std::sin(t * 0.25f) * 6.2f * dyn;
-                return { {x, -0.5f + std::cos(t * 0.21f) * 2.1f, 10.2f + std::sin(t * 0.17f) * 1.8f},
-                         {-x * 0.32f, -0.4f, -4.5f}, std::sin(t * 0.23f) * 0.07f * dyn };
+                float x = std::sin(t * 0.25f) * 6.8f * ts * dyn;
+                return { {x, -0.5f + std::cos(t * 0.21f) * 2.2f * ts, 10.2f * ts + std::sin(t * 0.17f) * 1.8f},
+                         {-x * 0.32f, -0.4f, -4.5f * ts}, std::sin(t * 0.23f) * 0.07f * dyn };
             } else if (shot == 2) {
-                // Low seabed skim near starfish, octopus & swaying kelp
-                return { {std::cos(t * 0.22f) * 7.5f * dyn, -4.4f + std::sin(t * 0.28f) * 0.5f, 13.0f + std::sin(t * 0.19f) * 1.5f},
-                         {0.0f, 0.2f, -3.5f}, std::cos(t * 0.20f) * 0.05f * dyn };
+                // Low seabed skim near starfish, octopus & swaying kelp forest
+                return { {std::cos(t * 0.22f) * 8.2f * ts * dyn, -4.4f + std::sin(t * 0.28f) * 0.5f, 13.5f * ts + std::sin(t * 0.19f) * 1.5f},
+                         {0.0f, 0.2f, -4.0f * ts}, std::cos(t * 0.20f) * 0.05f * dyn };
             } else {
-                // Elevated 3/4 crane angle
+                // Elevated 3/4 wide ocean panorama crane angle
                 float yaw = 0.62f + std::sin(t * 0.19f) * 0.30f * dyn;
-                float r = 18.2f;
-                return { {std::sin(yaw) * r, 4.2f + std::cos(t * 0.18f) * 1.0f, std::cos(yaw) * r},
-                         {0.0f, -1.0f, -1.5f}, 0.0f };
+                float r = 21.0f * ts;
+                return { {std::sin(yaw) * r, 4.8f * ts + std::cos(t * 0.18f) * 1.0f, std::cos(yaw) * r},
+                         {0.0f, -1.2f, -1.8f * ts}, 0.0f };
             }
         }
 
@@ -522,6 +532,35 @@ void EffectsEngine::ComputeCamera(math3d::Vec3& outPos, math3d::Vec3& outFwd, ma
             }
         }
 
+        if (mTheme == 20) {
+            // Merry Max Christmas Night: 4 eye-level immersive shots blending cozy village & starry sky
+            if (!active) {
+                return { {0.0f, -3.8f, 11.2f}, {0.0f, -1.6f, -6.5f}, 0.0f };
+            }
+            if (shot == 0) {
+                // Eye-level plaza panorama: hero tree, glowing cabins, bunnies, owls + moon & Santa sky
+                float yaw = std::sin(t * 0.14f) * 0.34f * dyn;
+                float r = 11.8f;
+                return { {std::sin(yaw) * r, -3.5f + std::cos(t * 0.13f) * 0.35f, -0.8f + std::cos(yaw) * r},
+                         {0.0f, -1.3f, -6.0f}, 0.0f };
+            } else if (shot == 1) {
+                // Low foreground wildlife, candy canes, gifts & blinking owls gliding tree-to-tree
+                float x = std::sin(t * 0.22f) * 6.8f * dyn;
+                return { {x, -4.65f + std::sin(t * 0.28f) * 0.25f, 7.4f + std::cos(t * 0.17f) * 1.4f},
+                         {x * 0.30f, -3.55f, -5.8f}, std::sin(t * 0.20f) * 0.03f * dyn };
+            } else if (shot == 2) {
+                // Eye-level cozy cabin track: hearth windows, rising chimney smoke, porch pet & starry ridge
+                float x = -6.5f + std::sin(t * 0.19f) * 3.4f * dyn;
+                return { {x, -4.0f + std::cos(t * 0.21f) * 0.30f, 6.8f + std::sin(t * 0.15f) * 1.2f},
+                         {-4.2f + std::sin(t * 0.16f) * 4.2f, -2.0f, -5.0f}, 0.0f };
+            } else {
+                // Wide immersive upward-tilted vista: glowing tree forest, moon, Santa, meteors & comet
+                float yaw = std::cos(t * 0.15f) * 0.38f * dyn;
+                return { {std::sin(yaw) * 13.0f, -2.2f, 13.0f},
+                         {std::sin(yaw * 0.5f) * 2.8f, 1.6f, -16.0f}, 0.0f };
+            }
+        }
+
         // General 3D Orbital / Particle / Physics / Space themes (1..7, 9, 11, 12)
         math3d::Vec3 tgt{0.0f, 0.0f, 0.0f};
         if (!active) return orbitPose(tgt, 0.25f, 0.22f, 15.5f, 0.0f);
@@ -552,12 +591,12 @@ void EffectsEngine::ComputeCamera(math3d::Vec3& outPos, math3d::Vec3& outFwd, ma
     if (mTheme != 0) {
         math3d::Vec3 offset = pose.pos - pose.target;
         float dist = std::max(math3d::length(offset), 0.1f);
-        float zoomMul = math3d::clamp(1.0f + (mCamDist - 15.5f) * 0.045f, 0.45f, 2.20f);
+        float zoomMul = math3d::clamp(1.0f + (mCamDist - 15.5f) * 0.055f, 0.45f, 3.60f);
         float baseYaw = std::atan2(offset.x, offset.z);
         float basePitch = std::asin(math3d::clamp(offset.y / dist, -0.999f, 0.999f));
         float totalYaw = baseYaw + mUserYawOffset;
         float totalPitch = math3d::clamp(basePitch + mUserPitchOffset, -1.35f, 1.35f);
-        float finalDist = math3d::clamp(dist * zoomMul, 3.0f, 52.0f);
+        float finalDist = math3d::clamp(dist * zoomMul, 3.0f, 96.0f);
         float cp = std::cos(totalPitch);
         pose.pos = {
             pose.target.x + finalDist * cp * std::sin(totalYaw),
@@ -568,6 +607,11 @@ void EffectsEngine::ComputeCamera(math3d::Vec3& outPos, math3d::Vec3& outFwd, ma
             // Keep Garden camera above sloped meadow even under manual pitch/zoom
             float hillRise = std::max(0.0f, -4.0f - pose.pos.z) * 0.14f;
             float minCamY = -5.6f + hillRise;
+            if (pose.pos.y < minCamY) pose.pos.y = minCamY;
+        }
+        if (mTheme == 20) {
+            float hillRise = std::max(0.0f, -4.0f - pose.pos.z) * 0.13f;
+            float minCamY = -5.4f + hillRise;
             if (pose.pos.y < minCamY) pose.pos.y = minCamY;
         }
     }
@@ -585,7 +629,7 @@ void EffectsEngine::ComputeCamera(math3d::Vec3& outPos, math3d::Vec3& outFwd, ma
         outRight = rolledRight;
         outUp = rolledUp;
     }
-    outViewProj = makeProj(fovY, aspect, 0.1f, 160.0f) * math3d::Mat4::lookAt(outPos, pose.target, outUp);
+    outViewProj = makeProj(fovY, aspect, 0.1f, 280.0f) * math3d::Mat4::lookAt(outPos, pose.target, outUp);
 }
 
 void EffectsEngine::GetBlendedPalette(math3d::Vec3& a, math3d::Vec3& b, math3d::Vec3& c, math3d::Vec3& d) const {
@@ -836,4 +880,17 @@ void EffectsEngine::FillFireworksBursts(math3d::Vec4 out[4]) const {
     };
     out[2] = { 0.0f, 0.0f, 0.0f, 0.0f };
     out[3] = { 0.0f, 0.0f, 0.0f, 0.0f };
+}
+
+void EffectsEngine::CycleHdrMode() {
+    int next = (static_cast<int>(mHdrMode) + 1) % 3;
+    SetHdrMode(static_cast<HdrMode>(next));
+}
+
+const char* EffectsEngine::GetHdrModeName() const {
+    if (mHdrMode == HdrMode::Off) return "SDR";
+    if (mHdrNativeActive) {
+        return (mHdrMode == HdrMode::Hyper) ? "scRGB+" : "scRGB";
+    }
+    return (mHdrMode == HdrMode::Hyper) ? "HYPER" : "HDR";
 }

@@ -40,9 +40,11 @@ struct HudInfo {
     const char* snakeColorMode = "";
     bool isAquarium = false;
     int aqFishCount = 0;
-    int aqPredatorCount = 5;
-    int aqJellyCount = 10;
+    int aqKelpCount = 0;
+    int aqPredatorCount = 7;
+    int aqJellyCount = 22;
     int aqEatenCount = 0;
+    const char* aqTankName = "REEF 1.8x";
     const char* aqColorMode = "";
     bool aqNightMode = true;
     bool isKaleidoscope = false;
@@ -56,6 +58,22 @@ struct HudInfo {
     int gardenBees = 20;
     const char* gardenAtmoName = "";
     const char* gardenWindName = "";
+    bool isChristmas = false;
+    int xmasTrees = 35;
+    int xmasCabins = 4;
+    int xmasAnimals = 30;
+    const char* xmasAtmoName = "";
+    const char* xmasSnowName = "";
+    bool isBreakout = false;
+    int breakoutBalls = 5;
+    int breakoutBricks = 0;
+    int breakoutStage = 1;
+    int breakoutScore = 0;
+    const char* breakoutColorMode = "";
+    const char* breakoutPaceName = "";
+    const char* breakoutDensityName = "24x12 MIX";
+    const char* breakoutBuffText = "";
+    bool breakoutEndlessDrop = true;
     bool audioReactive = true;
     bool audioLive = false;
 
@@ -63,6 +81,7 @@ struct HudInfo {
     int renderScalePct = 75;
     const char* perfProfile = "BAL";
     const char* camAutoName = "CINE";
+    const char* hdrModeName = "SDR";
 };
 
 class HudRenderer {

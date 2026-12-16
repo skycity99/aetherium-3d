@@ -4,12 +4,6 @@
 
 namespace {
 
-constexpr float kTankHalfX = 18.2f;
-constexpr float kTankMinY  = -7.6f;
-constexpr float kTankMaxY  =  8.0f;
-constexpr float kTankMinZ  = -9.8f;
-constexpr float kTankMaxZ  =  7.6f;
-
 static const math3d::Vec3 kFishPrimary[10] = {
     {0.00f, 0.96f, 1.00f}, // Neon Tetra Cyan
     {0.10f, 0.42f, 1.00f}, // Electric Cobalt
@@ -50,9 +44,60 @@ inline math3d::Vec3 ClampSteer(const math3d::Vec3& v, float maxLen) {
 
 void AquariumScene::Init(uint32_t seed) {
     mRng = math3d::Rng(seed ? seed : 0xF154A0A0u);
-    mOpaqueEntities.reserve(512);
-    mAdditiveEntities.reserve(512);
+    mOpaqueEntities.reserve(1024);
+    mAdditiveEntities.reserve(768);
+    UpdateTankBounds();
     ResetEcosystem();
+}
+
+void AquariumScene::UpdateTankBounds() {
+    if (mTankSize == AquariumTankSize::Standard) {
+        mHalfX = 18.2f; mMinY = -7.6f; mMaxY = 8.0f;  mMinZ = -9.8f;  mMaxZ = 7.6f;
+    } else if (mTankSize == AquariumTankSize::OceanPanorama) {
+        mHalfX = 48.0f; mMinY = -7.6f; mMaxY = 14.0f; mMinZ = -30.0f; mMaxZ = 20.5f;
+    } else {
+        mHalfX = 33.0f; mMinY = -7.6f; mMaxY = 11.2f; mMinZ = -20.0f; mMaxZ = 14.5f;
+    }
+}
+
+float AquariumScene::GetTankScale() const {
+    if (mTankSize == AquariumTankSize::Standard) return 1.0f;
+    if (mTankSize == AquariumTankSize::OceanPanorama) return 1.88f;
+    return 1.42f;
+}
+
+const char* AquariumScene::GetTankSizeName() const {
+    if (mTankSize == AquariumTankSize::Standard) return "STD 1.0x";
+    if (mTankSize == AquariumTankSize::OceanPanorama) return "OCEAN 2.6x";
+    return "REEF 1.8x";
+}
+
+AquariumScene::KelpPlant AquariumScene::MakeKelp() {
+    KelpPlant k;
+    float x = mRng.range(-mHalfX * 0.96f, mHalfX * 0.96f);
+    float z = mRng.range(mMinZ * 0.94f, mMaxZ * 0.88f);
+    k.pos = { x, SeabedY(x, z) - 0.15f, z };
+    float hScale = (mTankSize == AquariumTankSize::OceanPanorama) ? 1.32f
+                 : ((mTankSize == AquariumTankSize::GrandReef) ? 1.15f : 1.0f);
+    k.height = mRng.range(1.9f, 4.1f) * hScale;
+    k.phase = mRng.range(0.0f, math3d::kTwoPi);
+    k.seed = mRng.nextFloat();
+    return k;
+}
+
+AquariumScene::Starfish AquariumScene::MakeStarfish() {
+    Starfish s;
+    float x = mRng.range(-mHalfX * 0.90f, mHalfX * 0.90f);
+    float z = mRng.range(mMinZ * 0.88f, mMaxZ * 0.82f);
+    float y = SeabedY(x, z);
+    float dx = (SeabedY(x + 0.2f, z) - SeabedY(x - 0.2f, z)) * 2.5f;
+    float dz = (SeabedY(x, z + 0.2f) - SeabedY(x, z - 0.2f)) * 2.5f;
+    s.normal = math3d::normalize(math3d::Vec3{-dx, 1.0f, -dz});
+    s.pos = math3d::Vec3{x, y, z} + s.normal * 0.14f;
+    s.size = mRng.range(0.55f, 0.95f);
+    s.phase = mRng.range(0.0f, math3d::kTwoPi);
+    s.seed = mRng.nextFloat();
+    return s;
 }
 
 void AquariumScene::ResetEcosystem() {
@@ -73,114 +118,60 @@ void AquariumScene::ResetEcosystem() {
 
     ApplyDensityCounts();
     ApplyPredatorCount();
+    ApplyKelpCount();
 
-    // 10 Bioluminescent Jellyfish
-    for (int i = 0; i < 10; ++i) {
-        Jellyfish j;
-        j.pos = { mRng.range(-15.5f, 15.5f), mRng.range(-5.5f, 6.5f), mRng.range(-8.0f, 5.5f) };
-        j.vel = { mRng.range(-0.35f, 0.35f), mRng.range(0.1f, 0.6f), mRng.range(-0.25f, 0.25f) };
-        j.scale = mRng.range(0.85f, 1.45f);
-        j.phase = mRng.range(0.0f, math3d::kTwoPi);
-        j.speed = mRng.range(2.2f, 3.1f);
-        j.seed = mRng.nextFloat();
-        mJellies.push_back(j);
-    }
-
-    // 48 Seabed Kelp Clusters
-    for (int i = 0; i < 48; ++i) {
-        KelpPlant k;
-        float x = mRng.range(-17.8f, 17.8f);
-        float z = mRng.range(-9.5f, 6.2f);
-        k.pos = { x, SeabedY(x, z) - 0.15f, z };
-        k.height = mRng.range(1.9f, 3.9f);
-        k.phase = mRng.range(0.0f, math3d::kTwoPi);
-        k.seed = mRng.nextFloat();
-        mKelp.push_back(k);
-    }
-
-    // 96 Iridescent Rising Bubbles
-    static const float kVentX[4] = { -13.5f, -4.8f, 4.8f, 13.5f };
-    for (int i = 0; i < 96; ++i) {
+    size_t wantBubbles = (mTankSize == AquariumTankSize::Standard) ? 96 : ((mTankSize == AquariumTankSize::GrandReef) ? 160 : 220);
+    for (size_t i = 0; i < wantBubbles; ++i) {
         Bubble b;
-        float vx = kVentX[i & 3] + mRng.range(-1.4f, 1.4f);
-        float vz = mRng.range(-7.5f, 5.0f);
-        b.pos = { vx, mRng.range(-8.0f, 8.2f), vz };
-        b.radius = mRng.range(0.08f, 0.24f);
-        b.riseSpeed = mRng.range(1.6f, 3.4f);
+        float ventFrac = (static_cast<float>(i & 5) - 2.5f) / 3.0f;
+        float vx = ventFrac * mHalfX * 0.85f + mRng.range(-1.8f, 1.8f);
+        float vz = mRng.range(mMinZ * 0.78f, mMaxZ * 0.68f);
+        b.pos = { vx, mRng.range(mMinY - 0.4f, mMaxY), vz };
+        b.radius = mRng.range(0.08f, 0.26f);
+        b.riseSpeed = mRng.range(1.6f, 3.6f);
         b.phase = mRng.range(0.0f, math3d::kTwoPi);
         b.seed = mRng.nextFloat();
         mBubbles.push_back(b);
-    }
-
-    // 4 Bioluminescent Deep-Sea Anglerfish (燈籠魚)
-    for (int i = 0; i < 4; ++i) {
-        Anglerfish a;
-        a.pos = { mRng.range(-15.0f, 15.0f), mRng.range(-5.2f, 2.2f), mRng.range(-7.5f, 5.2f) };
-        float ang = mRng.range(0.0f, math3d::kTwoPi);
-        a.vel = { std::cos(ang) * 2.1f, mRng.range(-0.2f, 0.2f), std::sin(ang) * 2.1f };
-        a.size = mRng.range(1.05f, 1.32f);
-        a.phase = mRng.range(0.0f, math3d::kTwoPi);
-        a.seed = mRng.nextFloat();
-        mAnglers.push_back(a);
-    }
-
-    // 16 Bioluminescent Seabed Starfish (海星)
-    for (int i = 0; i < 16; ++i) {
-        Starfish s;
-        float x = mRng.range(-16.5f, 16.5f);
-        float z = mRng.range(-8.8f, 6.2f);
-        float y = SeabedY(x, z);
-        float dx = (SeabedY(x + 0.2f, z) - SeabedY(x - 0.2f, z)) * 2.5f;
-        float dz = (SeabedY(x, z + 0.2f) - SeabedY(x, z - 0.2f)) * 2.5f;
-        s.normal = math3d::normalize(math3d::Vec3{-dx, 1.0f, -dz});
-        s.pos = math3d::Vec3{x, y, z} + s.normal * 0.14f;
-        s.size = mRng.range(0.55f, 0.92f);
-        s.phase = mRng.range(0.0f, math3d::kTwoPi);
-        s.seed = mRng.nextFloat();
-        mStarfish.push_back(s);
-    }
-
-    // 4 Cyber Bioluminescent Octopuses (章魚)
-    for (int i = 0; i < 4; ++i) {
-        Octopus o;
-        o.pos = { mRng.range(-14.5f, 14.5f), mRng.range(-4.5f, 4.5f), mRng.range(-7.5f, 5.0f) };
-        float ang = mRng.range(0.0f, math3d::kTwoPi);
-        o.vel = { std::cos(ang) * 2.2f, mRng.range(0.2f, 0.8f), std::sin(ang) * 2.2f };
-        o.size = mRng.range(0.95f, 1.25f);
-        o.phase = mRng.range(0.0f, math3d::kTwoPi);
-        o.jetCooldown = mRng.range(0.2f, 2.2f);
-        o.seed = mRng.nextFloat();
-        mOctopuses.push_back(o);
     }
 }
 
 AquariumScene::Swimmer AquariumScene::MakeSwimmer(int type, int idx) {
     Swimmer s;
     s.type = type;
-    s.schoolId = idx % 3;
+    s.schoolId = idx % 4;
     s.seed = mRng.nextFloat();
     s.phase = mRng.range(0.0f, math3d::kTwoPi);
-    s.pos = { mRng.range(-16.0f, 16.0f), mRng.range(-5.5f, 6.2f), mRng.range(-8.5f, 6.0f) };
+    s.pos = {
+        mRng.range(-mHalfX * 0.86f, mHalfX * 0.86f),
+        mRng.range(mMinY + 1.5f, mMaxY - 1.5f),
+        mRng.range(mMinZ * 0.85f, mMaxZ * 0.78f)
+    };
     float a = mRng.range(0.0f, math3d::kTwoPi);
     if (type == 0) {
-        s.size = mRng.range(0.36f, 0.54f);
+        s.size = mRng.range(0.36f, 0.56f);
         s.vel = { std::cos(a) * 4.5f, mRng.range(-0.6f, 0.6f), std::sin(a) * 4.5f };
     } else if (type == 1) {
-        s.size = mRng.range(0.68f, 0.98f);
+        s.size = mRng.range(0.68f, 1.00f);
         s.vel = { std::cos(a) * 3.6f, mRng.range(-0.4f, 0.4f), std::sin(a) * 3.6f };
     } else if (type == 2) {
-        s.size = mRng.range(1.55f, 1.95f);
+        s.size = mRng.range(1.55f, 2.00f);
         s.vel = { std::cos(a) * 5.2f, mRng.range(-0.4f, 0.4f), std::sin(a) * 5.2f };
     } else {
-        s.size = mRng.range(1.65f, 2.15f);
+        s.size = mRng.range(1.65f, 2.20f);
         s.vel = { std::cos(a) * 3.8f, mRng.range(-0.3f, 0.3f), std::sin(a) * 3.8f };
     }
     return s;
 }
 
 void AquariumScene::ApplyDensityCounts() {
-    size_t wantSmall = (mDensity == AquariumDensity::Calm) ? 35 : ((mDensity == AquariumDensity::Rich) ? 65 : 105);
-    size_t wantTrop  = (mDensity == AquariumDensity::Calm) ? 12 : ((mDensity == AquariumDensity::Rich) ? 20 : 28);
+    size_t wantSmall = 220, wantTrop = 52, wantJelly = 22, wantAngler = 6, wantStar = 28, wantOcto = 6;
+    if (mDensity == AquariumDensity::Calm) {
+        wantSmall = 60; wantTrop = 18; wantJelly = 10; wantAngler = 4; wantStar = 16; wantOcto = 4;
+    } else if (mDensity == AquariumDensity::Rich) {
+        wantSmall = 130; wantTrop = 34; wantJelly = 16; wantAngler = 5; wantStar = 22; wantOcto = 5;
+    } else if (mDensity == AquariumDensity::MegaSwarm) {
+        wantSmall = 360; wantTrop = 80; wantJelly = 30; wantAngler = 10; wantStar = 44; wantOcto = 10;
+    }
 
     while (mSmallFish.size() < wantSmall) {
         mSmallFish.push_back(MakeSwimmer(0, static_cast<int>(mSmallFish.size())));
@@ -191,10 +182,70 @@ void AquariumScene::ApplyDensityCounts() {
         mTropicalFish.push_back(MakeSwimmer(1, static_cast<int>(mTropicalFish.size())));
     }
     if (mTropicalFish.size() > wantTrop) mTropicalFish.resize(wantTrop);
+
+    while (mJellies.size() < wantJelly) {
+        Jellyfish j;
+        j.pos = { mRng.range(-mHalfX * 0.85f, mHalfX * 0.85f),
+                  mRng.range(mMinY + 1.5f, mMaxY - 1.2f),
+                  mRng.range(mMinZ * 0.82f, mMaxZ * 0.72f) };
+        j.vel = { mRng.range(-0.35f, 0.35f), mRng.range(0.1f, 0.6f), mRng.range(-0.25f, 0.25f) };
+        j.scale = mRng.range(0.85f, 1.55f);
+        j.phase = mRng.range(0.0f, math3d::kTwoPi);
+        j.speed = mRng.range(2.2f, 3.1f);
+        j.seed = mRng.nextFloat();
+        mJellies.push_back(j);
+    }
+    if (mJellies.size() > wantJelly) mJellies.resize(wantJelly);
+
+    while (mAnglers.size() < wantAngler) {
+        Anglerfish a;
+        a.pos = { mRng.range(-mHalfX * 0.82f, mHalfX * 0.82f),
+                  mRng.range(mMinY + 2.0f, mMaxY * 0.35f),
+                  mRng.range(mMinZ * 0.78f, mMaxZ * 0.70f) };
+        float ang = mRng.range(0.0f, math3d::kTwoPi);
+        a.vel = { std::cos(ang) * 2.1f, mRng.range(-0.2f, 0.2f), std::sin(ang) * 2.1f };
+        a.size = mRng.range(1.05f, 1.38f);
+        a.phase = mRng.range(0.0f, math3d::kTwoPi);
+        a.seed = mRng.nextFloat();
+        mAnglers.push_back(a);
+    }
+    if (mAnglers.size() > wantAngler) mAnglers.resize(wantAngler);
+
+    while (mStarfish.size() < wantStar) {
+        mStarfish.push_back(MakeStarfish());
+    }
+    if (mStarfish.size() > wantStar) mStarfish.resize(wantStar);
+
+    while (mOctopuses.size() < wantOcto) {
+        Octopus o;
+        o.pos = { mRng.range(-mHalfX * 0.80f, mHalfX * 0.80f),
+                  mRng.range(mMinY + 2.2f, mMaxY * 0.55f),
+                  mRng.range(mMinZ * 0.78f, mMaxZ * 0.68f) };
+        float ang = mRng.range(0.0f, math3d::kTwoPi);
+        o.vel = { std::cos(ang) * 2.2f, mRng.range(0.2f, 0.8f), std::sin(ang) * 2.2f };
+        o.size = mRng.range(0.95f, 1.30f);
+        o.phase = mRng.range(0.0f, math3d::kTwoPi);
+        o.jetCooldown = mRng.range(0.2f, 2.2f);
+        o.seed = mRng.nextFloat();
+        mOctopuses.push_back(o);
+    }
+    if (mOctopuses.size() > wantOcto) mOctopuses.resize(wantOcto);
+}
+
+void AquariumScene::ApplyKelpCount() {
+    size_t wantKelp = 190;
+    if (mKelpLevel == AquariumKelpLevel::Light) wantKelp = 45;
+    else if (mKelpLevel == AquariumKelpLevel::Lush) wantKelp = 110;
+    else if (mKelpLevel == AquariumKelpLevel::Jungle) wantKelp = 300;
+
+    while (mKelp.size() < wantKelp) {
+        mKelp.push_back(MakeKelp());
+    }
+    if (mKelp.size() > wantKelp) mKelp.resize(wantKelp);
 }
 
 void AquariumScene::ApplyPredatorCount() {
-    size_t want = static_cast<size_t>(std::max(2, std::min(8, mPredatorCount)));
+    size_t want = static_cast<size_t>(std::max(2, std::min(16, mPredatorCount)));
     int sharks = (mPredatorCount * 2 + 1) / 3;
     for (size_t i = 0; i < mPredators.size() && i < want; ++i) {
         mPredators[i].type = (static_cast<int>(i) < sharks) ? 2 : 3;
@@ -211,8 +262,53 @@ void AquariumScene::SetDensity(AquariumDensity d) {
     ApplyDensityCounts();
 }
 
+void AquariumScene::SetTankSize(AquariumTankSize s) {
+    if (mTankSize == s) return;
+    mTankSize = s;
+    UpdateTankBounds();
+
+    // Redistribute rooted floor & bubble entities cleanly across the expanded ocean floor
+    mKelp.clear();
+    ApplyKelpCount();
+    mStarfish.clear();
+    size_t wantStar = (mDensity == AquariumDensity::Calm) ? 16 : ((mDensity == AquariumDensity::Rich) ? 22 : ((mDensity == AquariumDensity::MegaSwarm) ? 44 : 28));
+    for (size_t i = 0; i < wantStar; ++i) mStarfish.push_back(MakeStarfish());
+
+    mBubbles.clear();
+    size_t wantBubbles = (mTankSize == AquariumTankSize::Standard) ? 96 : ((mTankSize == AquariumTankSize::GrandReef) ? 160 : 220);
+    for (size_t i = 0; i < wantBubbles; ++i) {
+        Bubble b;
+        float ventFrac = (static_cast<float>(i & 5) - 2.5f) / 3.0f;
+        float vx = ventFrac * mHalfX * 0.85f + mRng.range(-1.8f, 1.8f);
+        float vz = mRng.range(mMinZ * 0.78f, mMaxZ * 0.68f);
+        b.pos = { vx, mRng.range(mMinY - 0.4f, mMaxY), vz };
+        b.radius = mRng.range(0.08f, 0.26f);
+        b.riseSpeed = mRng.range(1.6f, 3.6f);
+        b.phase = mRng.range(0.0f, math3d::kTwoPi);
+        b.seed = mRng.nextFloat();
+        mBubbles.push_back(b);
+    }
+
+    // Spread swimmers slightly so enlarging tank doesn't leave outer zones empty
+    float scaleSpread = (mTankSize == AquariumTankSize::OceanPanorama) ? 1.45f : 1.15f;
+    for (auto& f : mSmallFish) {
+        f.pos.x = math3d::clamp(f.pos.x * scaleSpread, -mHalfX + 2.0f, mHalfX - 2.0f);
+        f.pos.z = math3d::clamp(f.pos.z * scaleSpread, mMinZ + 2.0f, mMaxZ - 2.0f);
+    }
+    for (auto& f : mTropicalFish) {
+        f.pos.x = math3d::clamp(f.pos.x * scaleSpread, -mHalfX + 2.0f, mHalfX - 2.0f);
+        f.pos.z = math3d::clamp(f.pos.z * scaleSpread, mMinZ + 2.0f, mMaxZ - 2.0f);
+    }
+    mBloomPulse = std::min(mBloomPulse + 0.40f, 1.0f);
+}
+
+void AquariumScene::SetKelpLevel(AquariumKelpLevel k) {
+    mKelpLevel = k;
+    ApplyKelpCount();
+}
+
 void AquariumScene::SetPredatorCount(int count) {
-    mPredatorCount = std::max(2, std::min(8, count));
+    mPredatorCount = std::max(2, std::min(16, count));
     ApplyPredatorCount();
 }
 
@@ -236,11 +332,15 @@ void AquariumScene::Mutate(uint32_t seed) {
 }
 
 void AquariumScene::TriggerFeedFrenzy() {
-    for (int i = 0; i < 28 && mFoodOrbs.size() < 90; ++i) {
+    for (int i = 0; i < 36 && mFoodOrbs.size() < 110; ++i) {
         FoodOrb fo;
-        fo.pos = { mRng.range(-15.5f, 15.5f), mRng.range(5.8f, 8.2f), mRng.range(-7.5f, 5.5f) };
+        fo.pos = {
+            mRng.range(-mHalfX * 0.85f, mHalfX * 0.85f),
+            mRng.range(mMaxY * 0.65f, mMaxY),
+            mRng.range(mMinZ * 0.78f, mMaxZ * 0.72f)
+        };
         fo.vy = mRng.range(-1.1f, -0.55f);
-        fo.life = mRng.range(10.0f, 15.0f);
+        fo.life = mRng.range(10.0f, 16.0f);
         fo.seed = mRng.nextFloat();
         mFoodOrbs.push_back(fo);
     }
@@ -274,29 +374,23 @@ void AquariumScene::PickColors(int type, float seed, float time,
     math3d::Vec3 cPrimary = kFishPrimary[idx];
     math3d::Vec3 cSecond  = kFishSecondary[idx];
     if (type == 2) {
-        // Cyber Sharks: Electric Cobalt / Metallic Cyan + Crimson-Magenta fin glow
         cPrimary = {0.06f, 0.56f, 1.25f};
         cSecond  = {1.15f, 0.14f, 0.62f};
     } else if (type == 3) {
-        // Neon Manta Rays: Deep Plasma Indigo / Emerald Wing Rim
         cPrimary = {0.42f, 0.16f, 1.25f};
         cSecond  = {0.00f, 1.15f, 0.96f};
     } else if (type == 4) {
-        // Jellyfish: Translucent Plasma Violet / Ice Cyan / Neon Rose
         cPrimary = math3d::evalPalette4(seed + time * 0.03f,
                                         {0.72f, 0.12f, 1.00f}, {0.00f, 0.96f, 1.00f},
                                         {1.00f, 0.14f, 0.68f}, {1.00f, 0.82f, 0.14f});
         cSecond = {0.20f, 1.10f, 1.25f};
     } else if (type == 5) {
-        // Kelp: Neon Reef Emerald + Aqua Tips
         cPrimary = {0.04f, 0.95f, 0.45f};
         cSecond  = {0.00f, 1.10f, 0.92f};
     } else if (type == 7) {
-        // Anglerfish: Deep Abyssal Violet-Indigo Body + Molten Gold/Cyan Lantern & Fangs
         cPrimary = {0.26f, 0.14f, 0.95f};
         cSecond  = {1.25f, 0.86f, 0.12f};
     } else if (type == 8) {
-        // Starfish: Vibrant Reef Coral / Magenta / Gold / Turquoise
         static const math3d::Vec3 kStarA[4] = {
             {1.05f, 0.20f, 0.12f}, {1.05f, 0.10f, 0.62f}, {1.05f, 0.78f, 0.04f}, {0.04f, 1.00f, 0.72f}
         };
@@ -307,7 +401,6 @@ void AquariumScene::PickColors(int type, float seed, float time,
         cPrimary = kStarA[si];
         cSecond  = kStarB[si];
     } else if (type == 9) {
-        // Octopus: Iridescent Chromatophore Violet-Magenta / Aqua-Orange
         cPrimary = math3d::evalPalette4(seed + time * 0.06f,
                                         {0.96f, 0.10f, 0.65f}, {0.42f, 0.14f, 1.05f},
                                         {1.00f, 0.32f, 0.08f}, {0.04f, 0.92f, 1.00f});
@@ -337,25 +430,27 @@ void AquariumScene::Update(float dt, float time,
                            const math3d::Vec3& palA, const math3d::Vec3& palB,
                            const math3d::Vec3& palC, const math3d::Vec3& palD,
                            const math3d::Vec4& mouseWorld) {
-    float safeDt = math3d::clamp(dt, 0.0001f, 0.05f);
+    float paceMul = (mSwimPace == AquariumSwimPace::Calm) ? 0.68f
+                  : ((mSwimPace == AquariumSwimPace::Lively) ? 1.42f : 1.0f);
+    float safeDt = math3d::clamp(dt, 0.0001f, 0.05f) * paceMul;
     mBloomPulse = std::max(0.0f, mBloomPulse - safeDt * 1.4f);
     for (int i = 0; i < kMaxBiteBursts; ++i) {
         mBursts[i].age += safeDt;
     }
 
-    // Helper: smooth tank boundary containment force
     auto tankBoundsForce = [&](const math3d::Vec3& p) -> math3d::Vec3 {
         math3d::Vec3 f{0.0f, 0.0f, 0.0f};
-        if (p.x >  kTankHalfX - 2.2f) f.x -= (p.x - (kTankHalfX - 2.2f)) * 5.2f;
-        if (p.x < -kTankHalfX + 2.2f) f.x -= (p.x - (-kTankHalfX + 2.2f)) * 5.2f;
-        if (p.y >  kTankMaxY  - 1.6f) f.y -= (p.y - (kTankMaxY - 1.6f)) * 5.5f;
-        if (p.y <  kTankMinY  + 1.6f) f.y -= (p.y - (kTankMinY + 1.6f)) * 6.0f;
-        if (p.z >  kTankMaxZ  - 1.8f) f.z -= (p.z - (kTankMaxZ - 1.8f)) * 5.2f;
-        if (p.z <  kTankMinZ  + 1.8f) f.z -= (p.z - (kTankMinZ + 1.8f)) * 5.2f;
+        if (p.x >  mHalfX - 2.6f) f.x -= (p.x - (mHalfX - 2.6f)) * 5.2f;
+        if (p.x < -mHalfX + 2.6f) f.x -= (p.x - (-mHalfX + 2.6f)) * 5.2f;
+        if (p.y >  mMaxY  - 1.6f) f.y -= (p.y - (mMaxY  - 1.6f)) * 5.5f;
+        if (p.y <  mMinY  + 1.6f) f.y -= (p.y - (mMinY  + 1.6f)) * 6.0f;
+        if (p.z >  mMaxZ  - 2.2f) f.z -= (p.z - (mMaxZ  - 2.2f)) * 5.2f;
+        if (p.z <  mMinZ  + 2.2f) f.z -= (p.z - (mMinZ  + 2.2f)) * 5.2f;
         return f;
     };
 
-    // 1. Update Small Fish (3D Boids schooling + chase food + chase peers + flee sharks!)
+    // 1. Small Fish (3D Boids with O(1) strided neighbor sampling for large swarms)
+    size_t peerStep = std::max<size_t>(1, mSmallFish.size() / 64);
     for (size_t i = 0; i < mSmallFish.size(); ++i) {
         Swimmer& f = mSmallFish[i];
         if (!f.alive) {
@@ -363,7 +458,11 @@ void AquariumScene::Update(float dt, float time,
             if (f.respawnTimer <= 0.0f) {
                 f.alive = true;
                 float side = (mRng.nextFloat() > 0.5f) ? 1.0f : -1.0f;
-                f.pos = { side * mRng.range(11.0f, 16.5f), mRng.range(-6.2f, -3.2f), mRng.range(-7.5f, 5.5f) };
+                f.pos = {
+                    side * mRng.range(mHalfX * 0.55f, mHalfX * 0.88f),
+                    mRng.range(mMinY + 1.4f, mMinY + 4.4f),
+                    mRng.range(mMinZ * 0.78f, mMaxZ * 0.72f)
+                };
                 f.vel = { -side * 4.0f, mRng.range(0.5f, 1.8f), mRng.range(-1.5f, 1.5f) };
                 f.flash = 0.8f;
             }
@@ -376,12 +475,11 @@ void AquariumScene::Update(float dt, float time,
         math3d::Vec3 sep{0.0f, 0.0f, 0.0f};
         int neighbors = 0;
 
-        // Sample up to 16 local peers efficiently
-        for (size_t k = 0; k < mSmallFish.size(); ++k) {
+        for (size_t k = (i % peerStep); k < mSmallFish.size(); k += peerStep) {
             if (k == i || !mSmallFish[k].alive) continue;
             math3d::Vec3 d = mSmallFish[k].pos - f.pos;
             float d2 = math3d::dot(d, d);
-            if (d2 < 18.0f && d2 > 1e-4f) {
+            if (d2 < 24.0f && d2 > 1e-4f) {
                 if (mSmallFish[k].schoolId == f.schoolId) {
                     align = align + mSmallFish[k].vel;
                     coh = coh + mSmallFish[k].pos;
@@ -399,13 +497,11 @@ void AquariumScene::Update(float dt, float time,
             acc = acc + ((coh * inv - f.pos) * 0.95f) + ((align * inv - f.vel) * 0.55f);
         }
 
-        // Playful mutual chase with a peer shifted in velocity
         size_t chaseIdx = (i + 7) % mSmallFish.size();
         if (mSmallFish[chaseIdx].alive && (i % 4 == 0)) {
             acc = acc + math3d::normalize(mSmallFish[chaseIdx].pos - f.pos) * 2.2f;
         }
 
-        // Panic flee from big Sharks (and shy away from Mantas)
         bool panicked = false;
         for (const auto& p : mPredators) {
             math3d::Vec3 away = f.pos - p.pos;
@@ -418,8 +514,7 @@ void AquariumScene::Update(float dt, float time,
             }
         }
 
-        // Rush toward nearest glowing food orb (or get lured toward an Anglerfish lantern!)
-        float bestFoodD2 = 120.0f;
+        float bestFoodD2 = 180.0f;
         int bestFood = -1;
         for (int fi = 0; fi < static_cast<int>(mFoodOrbs.size()); ++fi) {
             float d2 = math3d::dot(mFoodOrbs[fi].pos - f.pos, mFoodOrbs[fi].pos - f.pos);
@@ -436,22 +531,21 @@ void AquariumScene::Update(float dt, float time,
                 math3d::Vec3 lantern = a.pos + afwd * (a.size * 1.4f);
                 math3d::Vec3 toLure = lantern - f.pos;
                 float d2 = math3d::dot(toLure, toLure);
-                if (d2 < 26.0f && d2 > 0.25f) {
+                if (d2 < 32.0f && d2 > 0.25f) {
                     acc = acc + math3d::normalize(toLure) * 4.8f;
                 }
             }
         }
 
-        // Gentle orbital flow + interactive mouse attraction/scattering
         float swirlA = time * 0.35f + static_cast<float>(f.schoolId) * 2.1f;
-        acc = acc + math3d::Vec3{-f.pos.z, std::sin(time + f.seed * 6.0f) * 1.2f, f.pos.x} * 0.14f;
+        acc = acc + math3d::Vec3{-f.pos.z, std::sin(time + f.seed * 6.0f) * 1.2f, f.pos.x} * 0.10f;
         acc.x += std::cos(swirlA) * 1.2f;
         if (std::fabs(mouseWorld.w) > 0.01f) {
             math3d::Vec3 mPos{mouseWorld.x, mouseWorld.y, mouseWorld.z};
             math3d::Vec3 toM = mPos - f.pos;
             float d2 = math3d::dot(toM, toM) + 1.0f;
-            if (d2 < 140.0f) {
-                acc = acc + math3d::normalize(toM) * (mouseWorld.w * 18.0f / std::sqrt(d2));
+            if (d2 < 240.0f) {
+                acc = acc + math3d::normalize(toM) * (mouseWorld.w * 20.0f / std::sqrt(d2));
             }
         }
 
@@ -467,13 +561,12 @@ void AquariumScene::Update(float dt, float time,
         f.roll = math3d::lerp(f.roll, math3d::clamp(acc.x * 0.03f, -0.55f, 0.55f), safeDt * 5.0f);
     }
 
-    // 2. Update Tropical Fish (medium bright swimmers: chase food, chase each other, dodge sharks)
+    // 2. Tropical Fish
     for (size_t i = 0; i < mTropicalFish.size(); ++i) {
         Swimmer& f = mTropicalFish[i];
         f.flash = std::max(0.0f, f.flash - safeDt * 1.8f);
 
         math3d::Vec3 acc = tankBoundsForce(f.pos);
-        // Pairwise mutual chasing & personal space
         for (size_t k = 0; k < mTropicalFish.size(); ++k) {
             if (k == i) continue;
             math3d::Vec3 d = mTropicalFish[k].pos - f.pos;
@@ -494,7 +587,7 @@ void AquariumScene::Update(float dt, float time,
         for (const auto& fo : mFoodOrbs) {
             math3d::Vec3 toF = fo.pos - f.pos;
             float d2 = math3d::dot(toF, toF);
-            if (d2 < 100.0f && d2 > 1e-4f) {
+            if (d2 < 140.0f && d2 > 1e-4f) {
                 acc = acc + math3d::normalize(toF) * 5.5f;
                 break;
             }
@@ -502,13 +595,13 @@ void AquariumScene::Update(float dt, float time,
         if (std::fabs(mouseWorld.w) > 0.01f) {
             math3d::Vec3 toM = math3d::Vec3{mouseWorld.x, mouseWorld.y, mouseWorld.z} - f.pos;
             float d2 = math3d::dot(toM, toM) + 1.0f;
-            acc = acc + math3d::normalize(toM) * (mouseWorld.w * 12.0f / std::sqrt(d2));
+            acc = acc + math3d::normalize(toM) * (mouseWorld.w * 14.0f / std::sqrt(d2));
         }
 
         acc.y += std::sin(time * 0.9f + f.seed * 11.0f) * 1.4f;
         f.vel = f.vel + ClampSteer(acc, 16.0f) * safeDt;
         float spd = math3d::length(f.vel);
-        if (spd > 5.4f) f.vel = f.vel * (5.4f / spd);
+        if (spd > 5.6f) f.vel = f.vel * (5.6f / spd);
         else if (spd < 2.2f && spd > 1e-4f) f.vel = f.vel * (2.2f / spd);
 
         f.pos = f.pos + f.vel * safeDt;
@@ -516,7 +609,7 @@ void AquariumScene::Update(float dt, float time,
         f.roll = math3d::lerp(f.roll, math3d::clamp(-acc.x * 0.04f, -0.45f, 0.45f), safeDt * 4.0f);
     }
 
-    // 3. Update Large Predators (Cyber Sharks hunt & eat small fish! Neon Manta Rays glide!)
+    // 3. Large Predators (Sharks & Mantas)
     for (size_t i = 0; i < mPredators.size(); ++i) {
         Swimmer& p = mPredators[i];
         p.flash = std::max(0.0f, p.flash - safeDt * 1.4f);
@@ -526,13 +619,12 @@ void AquariumScene::Update(float dt, float time,
             if (k == i) continue;
             math3d::Vec3 d = mPredators[k].pos - p.pos;
             float d2 = math3d::dot(d, d);
-            if (d2 < 18.0f && d2 > 1e-4f) acc = acc - d * (8.0f / d2);
+            if (d2 < 20.0f && d2 > 1e-4f) acc = acc - d * (8.0f / d2);
         }
 
         if (p.type == 2 && mPredationEnabled && !mSmallFish.empty()) {
-            // Cyber Shark hunts nearest alive small fish
             int bestIdx = -1;
-            float bestD2 = 400.0f;
+            float bestD2 = 600.0f;
             for (int si = 0; si < static_cast<int>(mSmallFish.size()); ++si) {
                 if (!mSmallFish[si].alive) continue;
                 math3d::Vec3 d = mSmallFish[si].pos - p.pos;
@@ -547,7 +639,6 @@ void AquariumScene::Update(float dt, float time,
                 float dist = std::sqrt(bestD2);
                 acc = acc + math3d::normalize(toPrey + math3d::Vec3{1e-5f, 0, 0}) * (dist < 5.5f ? 15.5f : 7.8f);
                 if (dist < 1.18f) {
-                    // BIG FISH EATS SMALL FISH!
                     Swimmer& victim = mSmallFish[bestIdx];
                     victim.alive = false;
                     victim.respawnTimer = 1.4f;
@@ -566,18 +657,17 @@ void AquariumScene::Update(float dt, float time,
                 }
             }
         } else {
-            // Sweeping figure-8 cruising for Manta Rays (or calm sharks when predation disabled)
-            float patrolA = time * 0.42f + static_cast<float>(i) * 1.9f;
+            float patrolA = time * 0.36f + static_cast<float>(i) * 1.9f;
             math3d::Vec3 patrolTgt{
-                std::sin(patrolA) * 13.5f,
-                std::sin(patrolA * 2.0f) * 3.8f + (p.type == 3 ? 1.8f : -0.5f),
-                std::cos(patrolA * 0.7f) * 6.5f
+                std::sin(patrolA) * (mHalfX * 0.72f),
+                std::sin(patrolA * 2.0f) * ((mMaxY - mMinY) * 0.28f) + (p.type == 3 ? 2.2f : -0.5f),
+                std::cos(patrolA * 0.7f) * ((mMaxZ - mMinZ) * 0.36f) + (mMinZ + mMaxZ) * 0.5f
             };
             acc = acc + math3d::normalize(patrolTgt - p.pos) * 5.2f;
         }
 
         p.vel = p.vel + ClampSteer(acc, 18.0f) * safeDt;
-        float maxP = (p.type == 2) ? (p.flash > 0.2f ? 10.8f : 8.2f) : 4.8f;
+        float maxP = (p.type == 2) ? (p.flash > 0.2f ? 11.4f : 8.8f) : 5.2f;
         float minP = (p.type == 2) ? 3.5f : 2.6f;
         float spd = math3d::length(p.vel);
         if (spd > maxP) p.vel = p.vel * (maxP / spd);
@@ -588,7 +678,7 @@ void AquariumScene::Update(float dt, float time,
         p.roll = math3d::lerp(p.roll, math3d::clamp(-acc.x * 0.035f, -0.45f, 0.45f), safeDt * 3.5f);
     }
 
-    // 4. Update Jellyfish (Rhythmic Bell Contraction & Slow Current Drift)
+    // 4. Jellyfish
     for (auto& j : mJellies) {
         j.phase += safeDt * j.speed;
         float thrust = std::max(0.0f, std::sin(j.phase));
@@ -596,19 +686,19 @@ void AquariumScene::Update(float dt, float time,
         j.vel.x = std::sin(time * 0.35f + j.seed * 12.0f) * 0.65f;
         j.vel.z = std::cos(time * 0.28f + j.seed * 9.0f) * 0.45f;
         j.pos = j.pos + j.vel * safeDt;
-        if (j.pos.y > kTankMaxY + 1.0f) j.pos.y = kTankMinY + 0.5f;
-        if (j.pos.y < kTankMinY)        j.pos.y = kTankMaxY - 0.5f;
-        if (j.pos.x >  kTankHalfX) j.pos.x = -kTankHalfX;
-        if (j.pos.x < -kTankHalfX) j.pos.x =  kTankHalfX;
+        if (j.pos.y > mMaxY + 1.0f) j.pos.y = mMinY + 0.5f;
+        if (j.pos.y < mMinY)        j.pos.y = mMaxY - 0.5f;
+        if (j.pos.x >  mHalfX)      j.pos.x = -mHalfX;
+        if (j.pos.x < -mHalfX)      j.pos.x =  mHalfX;
     }
 
-    // 5. Update Food Orbs & Consumption
+    // 5. Food Orbs
     for (int i = static_cast<int>(mFoodOrbs.size()) - 1; i >= 0; --i) {
         FoodOrb& fo = mFoodOrbs[i];
         fo.pos.y += fo.vy * safeDt;
         fo.pos.x += std::sin(time * 2.0f + fo.seed * 15.0f) * 0.4f * safeDt;
         fo.life -= safeDt;
-        bool eaten = (fo.life <= 0.0f || fo.pos.y < kTankMinY - 0.3f);
+        bool eaten = (fo.life <= 0.0f || fo.pos.y < mMinY - 0.3f);
         if (!eaten) {
             for (auto& f : mSmallFish) {
                 if (f.alive && math3d::dot(f.pos - fo.pos, f.pos - fo.pos) < 1.05f) {
@@ -621,7 +711,7 @@ void AquariumScene::Update(float dt, float time,
         if (!eaten) {
             for (auto& f : mTropicalFish) {
                 if (math3d::dot(f.pos - fo.pos, f.pos - fo.pos) < 1.35f) {
-                    f.flash = 0.85f;
+                    f.flash = 0.9f;
                     eaten = true;
                     break;
                 }
@@ -633,21 +723,22 @@ void AquariumScene::Update(float dt, float time,
         }
     }
 
-    // 6. Update Rising Bubbles
-    static const float kVentX[4] = { -13.5f, -4.8f, 4.8f, 13.5f };
+    // 6. Rising Bubbles across scaled seabed vents
     for (size_t i = 0; i < mBubbles.size(); ++i) {
         Bubble& b = mBubbles[i];
         b.phase += safeDt * 3.8f;
         b.pos.y += b.riseSpeed * safeDt;
         b.pos.x += std::sin(b.phase) * 0.55f * safeDt;
         b.pos.z += std::cos(b.phase * 0.8f) * 0.35f * safeDt;
-        if (b.pos.y > kTankMaxY + 0.8f) {
-            float vx = kVentX[i & 3] + mRng.range(-1.2f, 1.2f);
-            b.pos = { vx, SeabedY(vx, b.pos.z) + 0.2f, mRng.range(-7.5f, 5.0f) };
+        if (b.pos.y > mMaxY + 0.8f) {
+            float ventFrac = (static_cast<float>(i & 5) - 2.5f) / 3.0f;
+            float vx = ventFrac * mHalfX * 0.85f + mRng.range(-1.6f, 1.6f);
+            float vz = mRng.range(mMinZ * 0.78f, mMaxZ * 0.68f);
+            b.pos = { vx, SeabedY(vx, vz) + 0.2f, vz };
         }
     }
 
-    // 7. Update Bite Shockwave Rings
+    // 7. Bite Rings
     for (int i = static_cast<int>(mBiteRings.size()) - 1; i >= 0; --i) {
         mBiteRings[i].age += safeDt;
         if (mBiteRings[i].age >= mBiteRings[i].maxAge) {
@@ -656,7 +747,7 @@ void AquariumScene::Update(float dt, float time,
         }
     }
 
-    // 7.5 Update Deep-Sea Anglerfish (燈籠魚: eerie patrol + lantern lure + snap)
+    // 7.5 Anglerfish
     for (size_t i = 0; i < mAnglers.size(); ++i) {
         Anglerfish& a = mAnglers[i];
         a.flash = std::max(0.0f, a.flash - safeDt * 1.4f);
@@ -665,7 +756,7 @@ void AquariumScene::Update(float dt, float time,
 
         if (mPredationEnabled && !mSmallFish.empty()) {
             int bestIdx = -1;
-            float bestD2 = 49.0f;
+            float bestD2 = 64.0f;
             math3d::Vec3 afwd = math3d::normalize(a.vel + math3d::Vec3{1e-5f, 0, 0});
             math3d::Vec3 lantern = a.pos + afwd * (a.size * 1.35f);
             for (int si = 0; si < static_cast<int>(mSmallFish.size()); ++si) {
@@ -697,44 +788,44 @@ void AquariumScene::Update(float dt, float time,
             }
         }
         float pa = time * 0.25f + static_cast<float>(i) * 1.7f;
-        acc = acc + math3d::Vec3{ std::cos(pa) * 2.2f, std::sin(pa * 1.3f) * 0.7f, std::sin(pa * 0.8f) * 2.2f };
+        acc = acc + math3d::Vec3{ std::cos(pa) * 2.4f, std::sin(pa * 1.3f) * 0.7f, std::sin(pa * 0.8f) * 2.4f };
         a.vel = a.vel + ClampSteer(acc, 8.5f) * safeDt;
         float spd = math3d::length(a.vel);
-        if (spd > 3.2f) a.vel = a.vel * (3.2f / spd);
+        if (spd > 3.5f) a.vel = a.vel * (3.5f / spd);
         else if (spd < 1.3f && spd > 1e-4f) a.vel = a.vel * (1.3f / spd);
         a.pos = a.pos + a.vel * safeDt;
         a.phase += safeDt * (3.2f + spd * 0.8f);
         a.roll = math3d::lerp(a.roll, math3d::clamp(-acc.x * 0.04f, -0.35f, 0.35f), safeDt * 3.0f);
     }
 
-    // 7.6 Update Bioluminescent Starfish (海星: gentle seabed arm breathing)
+    // 7.6 Starfish
     for (auto& s : mStarfish) {
         s.phase += safeDt * 2.1f;
     }
 
-    // 7.7 Update Cyber Octopuses (章魚: jet propulsion bursts & flowing tentacles)
+    // 7.7 Octopuses
     for (size_t i = 0; i < mOctopuses.size(); ++i) {
         Octopus& o = mOctopuses[i];
         o.flash = std::max(0.0f, o.flash - safeDt * 1.5f);
         o.jetCooldown -= safeDt;
         math3d::Vec3 acc = tankBoundsForce(o.pos) * 0.9f;
-        acc.y -= 0.45f; // gentle sink between jet bursts
+        acc.y -= 0.45f;
         if (o.jetCooldown <= 0.0f) {
             o.jetCooldown = 1.6f + o.seed * 1.2f;
             float jAng = time * 0.8f + o.seed * 19.0f + static_cast<float>(i) * 2.1f;
-            o.vel = o.vel + math3d::Vec3{ std::cos(jAng) * 3.4f, 2.6f, std::sin(jAng) * 2.8f };
+            o.vel = o.vel + math3d::Vec3{ std::cos(jAng) * 3.6f, 2.8f, std::sin(jAng) * 3.0f };
             o.flash = 0.75f;
         }
         if (std::fabs(mouseWorld.w) > 0.01f) {
             math3d::Vec3 toM = math3d::Vec3{mouseWorld.x, mouseWorld.y, mouseWorld.z} - o.pos;
             float d2 = math3d::dot(toM, toM) + 1.0f;
-            if (d2 < 90.0f) {
-                acc = acc + math3d::normalize(toM) * (mouseWorld.w * 8.0f / std::sqrt(d2));
+            if (d2 < 160.0f) {
+                acc = acc + math3d::normalize(toM) * (mouseWorld.w * 9.0f / std::sqrt(d2));
             }
         }
         o.vel = o.vel * (1.0f - std::min(safeDt * 1.4f, 0.5f)) + ClampSteer(acc, 10.0f) * safeDt;
         float spd = math3d::length(o.vel);
-        if (spd > 5.2f) o.vel = o.vel * (5.2f / spd);
+        if (spd > 5.6f) o.vel = o.vel * (5.6f / spd);
         o.pos = o.pos + o.vel * safeDt;
         o.phase += safeDt * (3.6f + spd * 1.1f);
     }
@@ -745,7 +836,7 @@ void AquariumScene::Update(float dt, float time,
 
     auto pushSwimmers = [&](const std::vector<Swimmer>& list) {
         for (const auto& s : list) {
-            if (!s.alive || mOpaqueEntities.size() >= kMaxEntities) continue;
+            if (!s.alive || static_cast<int>(mOpaqueEntities.size()) >= kMaxEntities) continue;
             math3d::Vec3 d = math3d::normalize(s.vel);
             math3d::Vec3 cA, cB;
             PickColors(s.type, s.seed, time, palA, palB, palC, palD, cA, cB);
@@ -764,9 +855,8 @@ void AquariumScene::Update(float dt, float time,
     pushSwimmers(mTropicalFish);
     pushSwimmers(mPredators);
 
-    // Kelp Forest in opaque pass
     for (const auto& k : mKelp) {
-        if (mOpaqueEntities.size() >= kMaxEntities) break;
+        if (static_cast<int>(mOpaqueEntities.size()) >= kMaxEntities) break;
         math3d::Vec3 cA, cB;
         PickColors(5, k.seed, time, palA, palB, palC, palD, cA, cB);
         AquariumEntity e{};
@@ -778,9 +868,8 @@ void AquariumScene::Update(float dt, float time,
         mOpaqueEntities.push_back(e);
     }
 
-    // Deep-Sea Anglerfish (Type 7)
     for (const auto& a : mAnglers) {
-        if (mOpaqueEntities.size() >= kMaxEntities) break;
+        if (static_cast<int>(mOpaqueEntities.size()) >= kMaxEntities) break;
         math3d::Vec3 d = math3d::normalize(a.vel + math3d::Vec3{1e-5f, 0, 0});
         math3d::Vec3 cA, cB;
         PickColors(7, a.seed, time, palA, palB, palC, palD, cA, cB);
@@ -793,9 +882,8 @@ void AquariumScene::Update(float dt, float time,
         mOpaqueEntities.push_back(e);
     }
 
-    // Bioluminescent Seabed Starfish (Type 8)
     for (const auto& s : mStarfish) {
-        if (mOpaqueEntities.size() >= kMaxEntities) break;
+        if (static_cast<int>(mOpaqueEntities.size()) >= kMaxEntities) break;
         math3d::Vec3 cA, cB;
         PickColors(8, s.seed, time, palA, palB, palC, palD, cA, cB);
         AquariumEntity e{};
@@ -807,9 +895,8 @@ void AquariumScene::Update(float dt, float time,
         mOpaqueEntities.push_back(e);
     }
 
-    // Cyber Bioluminescent Octopuses (Type 9)
     for (const auto& o : mOctopuses) {
-        if (mOpaqueEntities.size() >= kMaxEntities) break;
+        if (static_cast<int>(mOpaqueEntities.size()) >= kMaxEntities) break;
         math3d::Vec3 d = math3d::normalize(o.vel + math3d::Vec3{0.0f, 1e-5f, 1e-4f});
         math3d::Vec3 cA, cB;
         PickColors(9, o.seed, time, palA, palB, palC, palD, cA, cB);
@@ -822,9 +909,8 @@ void AquariumScene::Update(float dt, float time,
         mOpaqueEntities.push_back(e);
     }
 
-    // Jellyfish, Bubbles, Food Orbs, Bite Rings in additive/translucent pass
     for (const auto& j : mJellies) {
-        if (mAdditiveEntities.size() >= kMaxEntities) break;
+        if (static_cast<int>(mAdditiveEntities.size()) >= kMaxEntities) break;
         math3d::Vec3 cA, cB;
         PickColors(4, j.seed, time, palA, palB, palC, palD, cA, cB);
         AquariumEntity e{};
@@ -837,8 +923,8 @@ void AquariumScene::Update(float dt, float time,
     }
 
     for (const auto& b : mBubbles) {
-        if (mAdditiveEntities.size() >= kMaxEntities) break;
-        float heightGrow = 1.0f + math3d::clamp((b.pos.y - kTankMinY) / 16.0f, 0.0f, 1.0f) * 0.45f;
+        if (static_cast<int>(mAdditiveEntities.size()) >= kMaxEntities) break;
+        float heightGrow = 1.0f + math3d::clamp((b.pos.y - mMinY) / 18.0f, 0.0f, 1.0f) * 0.45f;
         AquariumEntity e{};
         e.posScale[0] = b.pos.x; e.posScale[1] = b.pos.y; e.posScale[2] = b.pos.z; e.posScale[3] = b.radius * heightGrow;
         e.dirPhase[0] = 0.0f;    e.dirPhase[1] = 0.0f;    e.dirPhase[2] = 1.0f;    e.dirPhase[3] = b.phase;
@@ -849,7 +935,7 @@ void AquariumScene::Update(float dt, float time,
     }
 
     for (const auto& fo : mFoodOrbs) {
-        if (mAdditiveEntities.size() >= kMaxEntities) break;
+        if (static_cast<int>(mAdditiveEntities.size()) >= kMaxEntities) break;
         AquariumEntity e{};
         e.posScale[0] = fo.pos.x; e.posScale[1] = fo.pos.y; e.posScale[2] = fo.pos.z; e.posScale[3] = 0.22f;
         e.dirPhase[0] = 0.0f;     e.dirPhase[1] = 0.0f;     e.dirPhase[2] = 1.0f;     e.dirPhase[3] = time * 4.0f + fo.seed * 6.28f;
@@ -860,15 +946,15 @@ void AquariumScene::Update(float dt, float time,
     }
 
     for (const auto& r : mBiteRings) {
-        if (mAdditiveEntities.size() >= kMaxEntities) break;
+        if (static_cast<int>(mAdditiveEntities.size()) >= kMaxEntities) break;
         float u = r.age / r.maxAge;
         float radius = 0.45f + u * 2.8f;
         AquariumEntity e{};
         e.posScale[0] = r.pos.x;   e.posScale[1] = r.pos.y;   e.posScale[2] = r.pos.z;   e.posScale[3] = radius;
         e.dirPhase[0] = 0.0f;      e.dirPhase[1] = 0.0f;      e.dirPhase[2] = 1.0f;      e.dirPhase[3] = u;
-        e.colorA[0]   = r.color.x; e.colorA[1]   = r.color.y; e.colorA[2]   = r.color.z; e.colorA[3]   = 6.0f;
-        e.colorB[0]   = 0.10f;     e.colorB[1]   = 1.00f;     e.colorB[2]   = 1.25f;     e.colorB[3]   = 2.1f * (1.0f - u);
-        e.extra[0]    = 0.0f;      e.extra[1]    = 2.0f;      e.extra[2]    = (1.0f - u); e.extra[3]   = 0.5f;
+        e.colorA[0]   = r.color.x; e.colorA[1] = r.color.y; e.colorA[2] = r.color.z; e.colorA[3] = 6.0f;
+        e.colorB[0]   = 0.10f;     e.colorB[1] = 1.00f;     e.colorB[2] = 1.25f;     e.colorB[3] = 2.1f * (1.0f - u);
+        e.extra[0]    = 0.0f;      e.extra[1]  = 2.0f;      e.extra[2]  = (1.0f - u); e.extra[3]   = 0.5f;
         mAdditiveEntities.push_back(e);
     }
 }

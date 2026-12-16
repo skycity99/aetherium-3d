@@ -158,7 +158,7 @@ void HudRenderer::Render(int width, int height, const HudInfo& info, float accen
     float pad = 12.0f;
     float panelW = 470.0f * (s / 1.5f);
     float lineH = 11.5f * s;
-    float numLines = (info.isTetris || info.isFireworks || info.isSnake || info.isAquarium || info.isKaleidoscope || info.isGarden) ? 6.2f : 5.2f;
+    float numLines = (info.isTetris || info.isFireworks || info.isSnake || info.isAquarium || info.isKaleidoscope || info.isGarden || info.isChristmas || info.isBreakout) ? 6.2f : 5.2f;
     float panelH = pad * 2.0f + lineH * numLines;
 
     // Top-left translucent glass panel + colored accent bar
@@ -174,9 +174,10 @@ void HudRenderer::Render(int width, int height, const HudInfo& info, float accen
                   info.themeIndex + 1, info.themeCount, info.themeName);
     std::snprintf(line3, sizeof(line3), "PALETTE: %s  |  SEED #%u",
                   info.paletteName, info.seed);
-    std::snprintf(line4, sizeof(line4), "AUTO:%s  CAM:%s  TR:%d  BL:%d  %s",
-                  info.autoCycle ? "ON  " : "LOCK",
+    std::snprintf(line4, sizeof(line4), "AUTO:%s CAM:%s HDR:%s TR:%d BL:%d %s",
+                  info.autoCycle ? "ON " : "LCK",
                   info.camAutoName,
+                  info.hdrModeName,
                   info.trailLevel + 1,
                   info.bloomLevel + 1,
                   info.paused ? "[PAUSED]" : (info.vsync ? "VSYNC" : "FREE"));
@@ -193,10 +194,10 @@ void HudRenderer::Render(int width, int height, const HudInfo& info, float accen
                       info.snakeCount, info.snakeScore, info.snakeColorMode);
         std::snprintf(line6, sizeof(line6), "RMB Click: Theme Menu | LMB Orbit | Wheel Zoom");
     } else if (info.isAquarium) {
-        std::snprintf(line5, sizeof(line5), "FISH: %d  PRED: %d  JELLY: %d  EATEN: %d (%s | %s)",
-                      info.aqFishCount, info.aqPredatorCount, info.aqJellyCount, info.aqEatenCount,
-                      info.aqNightMode ? "NIGHT" : "DAY", info.aqColorMode);
-        std::snprintf(line6, sizeof(line6), "RMB Click: Night/Day & Fish Menu | Hold RMB: Lure/Scatter");
+        std::snprintf(line5, sizeof(line5), "FISH: %d  KELP: %d  PRED: %d  JELLY: %d (%s | %s)",
+                      info.aqFishCount, info.aqKelpCount, info.aqPredatorCount, info.aqJellyCount,
+                      info.aqTankName, info.aqNightMode ? "NIGHT" : "DAY");
+        std::snprintf(line6, sizeof(line6), "RMB Click: Tank Size/Fish/Kelp Menu | Wheel Zoom Out: Ocean View");
     } else if (info.isKaleidoscope) {
         std::snprintf(line5, sizeof(line5), "PATTERN: %s | %d-FOLD | %s (%s)",
                       info.kalStyleName, info.kalFolds, info.kalPaceName, info.kalColorMode);
@@ -206,6 +207,16 @@ void HudRenderer::Render(int width, int height, const HudInfo& info, float accen
                       info.gardenFlowers, info.gardenButterflies, info.gardenBees,
                       info.gardenAtmoName, info.gardenWindName);
         std::snprintf(line6, sizeof(line6), "RMB Click: Garden Menu (Day/Night) | Hold RMB: Breeze/Lure");
+    } else if (info.isChristmas) {
+        std::snprintf(line5, sizeof(line5), "TREES: %d  CABINS: %d  ANIMALS: %d (%s | %s)",
+                      info.xmasTrees, info.xmasCabins, info.xmasAnimals,
+                      info.xmasAtmoName, info.xmasSnowName);
+        std::snprintf(line6, sizeof(line6), "RMB Click: Merry Max Menu | [R] New Village | Hold RMB: Snow Swirl");
+    } else if (info.isBreakout) {
+        std::snprintf(line5, sizeof(line5), "BALLS: %d  BRICKS: %d  (%s)  |  %s",
+                      info.breakoutBalls, info.breakoutBricks, info.breakoutDensityName,
+                      (info.breakoutBuffText && info.breakoutBuffText[0]) ? info.breakoutBuffText : "CATCH POWER-UPS!");
+        std::snprintf(line6, sizeof(line6), "RMB Click: Brick/FX/Buff Menu | [R] Next Stage | Hold RMB: Ball Gravity");
     } else {
         std::snprintf(line5, sizeof(line5), "RMB Click: Theme Menu | Hold RMB: 3D Gravity");
     }
@@ -216,7 +227,7 @@ void HudRenderer::Render(int width, int height, const HudInfo& info, float accen
     AddText(tx, ty + lineH * 1.0f, s, line2, accentR, accentG, accentB, 1.0f);
     AddText(tx, ty + lineH * 2.0f, s, line3, 0.78f, 0.88f, 1.0f, 0.92f);
     AddText(tx, ty + lineH * 3.0f, s, line4, 0.68f, 0.80f, 0.92f, 0.86f);
-    if (info.isTetris || info.isFireworks || info.isSnake || info.isAquarium || info.isKaleidoscope || info.isGarden) {
+    if (info.isTetris || info.isFireworks || info.isSnake || info.isAquarium || info.isKaleidoscope || info.isGarden || info.isChristmas || info.isBreakout) {
         AddText(tx, ty + lineH * 4.0f, s, line5, 1.0f, 0.88f, 0.45f, 0.96f);
         AddText(tx, ty + lineH * 5.0f, s, line6, 0.56f, 0.72f, 0.85f, 0.80f);
     } else {
@@ -224,7 +235,7 @@ void HudRenderer::Render(int width, int height, const HudInfo& info, float accen
     }
 
     // Bottom hotkey bar
-    std::string barText = "[1-9,0,F1-F10/Space] Theme  [RMB] Menu  [C] Color  [A] Lock  [K] Cam  [F11] Full  [H] HUD";
+    std::string barText = "[1-9,0,F1-F10,F12,`/Space] Theme  [RMB] Menu  [C] Color  [D] HDR  [A] Lock  [K] Cam  [F11] Full  [H] HUD";
     float barScale = (width >= 1100) ? 1.5f : 1.0f;
     float barW = static_cast<float>(barText.size()) * 8.0f * barScale + 20.0f;
     if (barW < static_cast<float>(width) - 24.0f) {

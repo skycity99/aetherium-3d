@@ -5,10 +5,30 @@
 #include <cstdint>
 #include <vector>
 
-enum class AquariumDensity {
+enum class AquariumDensity : int {
     Calm = 0,
     Rich = 1,
-    Packed = 2
+    Packed = 2,
+    MegaSwarm = 3
+};
+
+enum class AquariumTankSize : int {
+    Standard = 0,
+    GrandReef = 1,
+    OceanPanorama = 2
+};
+
+enum class AquariumKelpLevel : int {
+    Light = 0,
+    Lush = 1,
+    Forest = 2,
+    Jungle = 3
+};
+
+enum class AquariumSwimPace : int {
+    Calm = 0,
+    Natural = 1,
+    Lively = 2
 };
 
 // Strictly 80 bytes (5 x float4) matching std430 GLSL & HLSL StructuredBuffer
@@ -22,7 +42,7 @@ struct AquariumEntity {
 
 class AquariumScene {
 public:
-    static constexpr int kMaxEntities = 2048;
+    static constexpr int kMaxEntities = 4096;
     static constexpr int kMaxBiteBursts = 4;
 
     void Init(uint32_t seed = 1);
@@ -33,6 +53,18 @@ public:
 
     void SetDensity(AquariumDensity d);
     AquariumDensity GetDensity() const { return mDensity; }
+
+    void SetTankSize(AquariumTankSize s);
+    AquariumTankSize GetTankSize() const { return mTankSize; }
+    float GetTankScale() const;
+    const char* GetTankSizeName() const;
+
+    void SetKelpLevel(AquariumKelpLevel k);
+    AquariumKelpLevel GetKelpLevel() const { return mKelpLevel; }
+    int GetKelpCount() const { return static_cast<int>(mKelp.size()); }
+
+    void SetSwimPace(AquariumSwimPace p) { mSwimPace = p; }
+    AquariumSwimPace GetSwimPace() const { return mSwimPace; }
 
     void SetPredatorCount(int count);
     int GetPredatorCount() const { return mPredatorCount; }
@@ -152,10 +184,14 @@ private:
         float seed = 0.0f;
     };
 
+    void UpdateTankBounds();
     void ResetEcosystem();
     void ApplyDensityCounts();
+    void ApplyKelpCount();
     void ApplyPredatorCount();
     Swimmer MakeSwimmer(int type, int idx);
+    KelpPlant MakeKelp();
+    Starfish MakeStarfish();
     void EmitBurst(const math3d::Vec3& pos);
     void PickColors(int type, float seed, float time,
                     const math3d::Vec3& palA, const math3d::Vec3& palB,
@@ -163,11 +199,20 @@ private:
                     math3d::Vec3& outA, math3d::Vec3& outB) const;
 
     math3d::Rng mRng{0xF154A0A0u};
-    AquariumDensity mDensity = AquariumDensity::Rich;
-    int mPredatorCount = 5;
+    AquariumDensity mDensity = AquariumDensity::Packed;
+    AquariumTankSize mTankSize = AquariumTankSize::GrandReef;
+    AquariumKelpLevel mKelpLevel = AquariumKelpLevel::Forest;
+    AquariumSwimPace mSwimPace = AquariumSwimPace::Natural;
+    int mPredatorCount = 7;
     bool mPredationEnabled = true;
     bool mNightMode = true;
     TetrisColorMode mColorMode = TetrisColorMode::ClassicNeon;
+
+    float mHalfX = 33.0f;
+    float mMinY  = -7.6f;
+    float mMaxY  = 11.2f;
+    float mMinZ  = -20.0f;
+    float mMaxZ  = 14.5f;
 
     std::vector<Swimmer> mSmallFish;
     std::vector<Swimmer> mTropicalFish;

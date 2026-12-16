@@ -11,6 +11,7 @@
 #include "dx11_gen/ps_env.h"
 #include "dx11_gen/ps_kaleidoscope.h"
 #include "dx11_gen/ps_garden_bg.h"
+#include "dx11_gen/ps_christmas_bg.h"
 #include "dx11_gen/cs_particle.h"
 #include "dx11_gen/vs_particle.h"
 #include "dx11_gen/ps_particle.h"
@@ -20,6 +21,8 @@
 #include "dx11_gen/ps_aquarium.h"
 #include "dx11_gen/vs_garden.h"
 #include "dx11_gen/ps_garden.h"
+#include "dx11_gen/vs_christmas.h"
+#include "dx11_gen/ps_christmas.h"
 #include "dx11_gen/ps_trail_decay.h"
 #include "dx11_gen/ps_bright.h"
 #include "dx11_gen/ps_blur.h"
@@ -28,6 +31,7 @@
 #include <d3d11.h>
 #include <dxgi1_4.h>
 #include <dxgi1_5.h>
+#include <dxgi1_6.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -98,10 +102,13 @@ struct alignas(16) CubeCBData {
     float uViewProj[16];
     float uCamPos[3];
     float uTime;
+    uint32_t uVertStride;
+    uint32_t _padStride[3];
 };
 
 struct alignas(16) PostCBData {
     float uPostA[4];
+    float uPostB[4];
 };
 
 struct DXRenderTarget {
@@ -157,11 +164,13 @@ struct GfxImpl {
     IDXGISwapChain1* swapChain = nullptr;
     ID3D11RenderTargetView* backBufferRtv = nullptr;
     bool tearingSupported = false;
+    bool flipSwapChain = false;
 
     ID3D11VertexShader* vsFullscreen = nullptr;
     ID3D11PixelShader* psEnv = nullptr;
     ID3D11PixelShader* psKaleidoscope = nullptr;
     ID3D11PixelShader* psGardenBg = nullptr;
+    ID3D11PixelShader* psChristmasBg = nullptr;
     ID3D11ComputeShader* csParticle = nullptr;
     ID3D11VertexShader* vsParticle = nullptr;
     ID3D11PixelShader* psParticle = nullptr;
@@ -171,6 +180,8 @@ struct GfxImpl {
     ID3D11PixelShader* psAquarium = nullptr;
     ID3D11VertexShader* vsGarden = nullptr;
     ID3D11PixelShader* psGarden = nullptr;
+    ID3D11VertexShader* vsChristmas = nullptr;
+    ID3D11PixelShader* psChristmas = nullptr;
     ID3D11PixelShader* psTrailDecay = nullptr;
     ID3D11PixelShader* psBright = nullptr;
     ID3D11PixelShader* psBlur = nullptr;
@@ -192,6 +203,8 @@ struct GfxImpl {
     ID3D11ShaderResourceView* aquariumSrv = nullptr;
     ID3D11Buffer* gardenBuf = nullptr;
     ID3D11ShaderResourceView* gardenSrv = nullptr;
+    ID3D11Buffer* christmasBuf = nullptr;
+    ID3D11ShaderResourceView* christmasSrv = nullptr;
 
     ID3D11SamplerState* linearClampSamp = nullptr;
     ID3D11RasterizerState* rsCullNone = nullptr;
@@ -347,6 +360,7 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
         scd.Scaling = DXGI_SCALING_STRETCH;
         scd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
         scd.Flags = mGfx->tearingSupported ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u;
+        mGfx->flipSwapChain = true;
 
         hr = factory2->CreateSwapChainForHwnd(mGfx->device, mGfx->hwnd, &scd, nullptr, nullptr, &mGfx->swapChain);
         if (FAILED(hr)) {
@@ -354,6 +368,7 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
             scd.BufferCount = 1;
             scd.Flags = 0;
             mGfx->tearingSupported = false;
+            mGfx->flipSwapChain = false;
             hr = factory2->CreateSwapChainForHwnd(mGfx->device, mGfx->hwnd, &scd, nullptr, nullptr, &mGfx->swapChain);
         }
         factory2->MakeWindowAssociation(mGfx->hwnd, DXGI_MWA_NO_ALT_ENTER);
@@ -375,6 +390,7 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
         FAILED(mGfx->device->CreatePixelShader(g_psEnv, sizeof(g_psEnv), nullptr, &mGfx->psEnv)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psKaleidoscope, sizeof(g_psKaleidoscope), nullptr, &mGfx->psKaleidoscope)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psGardenBg, sizeof(g_psGardenBg), nullptr, &mGfx->psGardenBg)) ||
+        FAILED(mGfx->device->CreatePixelShader(g_psChristmasBg, sizeof(g_psChristmasBg), nullptr, &mGfx->psChristmasBg)) ||
         FAILED(mGfx->device->CreateComputeShader(g_csParticle, sizeof(g_csParticle), nullptr, &mGfx->csParticle)) ||
         FAILED(mGfx->device->CreateVertexShader(g_vsParticle, sizeof(g_vsParticle), nullptr, &mGfx->vsParticle)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psParticle, sizeof(g_psParticle), nullptr, &mGfx->psParticle)) ||
@@ -384,6 +400,8 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
         FAILED(mGfx->device->CreatePixelShader(g_psAquarium, sizeof(g_psAquarium), nullptr, &mGfx->psAquarium)) ||
         FAILED(mGfx->device->CreateVertexShader(g_vsGarden, sizeof(g_vsGarden), nullptr, &mGfx->vsGarden)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psGarden, sizeof(g_psGarden), nullptr, &mGfx->psGarden)) ||
+        FAILED(mGfx->device->CreateVertexShader(g_vsChristmas, sizeof(g_vsChristmas), nullptr, &mGfx->vsChristmas)) ||
+        FAILED(mGfx->device->CreatePixelShader(g_psChristmas, sizeof(g_psChristmas), nullptr, &mGfx->psChristmas)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psTrailDecay, sizeof(g_psTrailDecay), nullptr, &mGfx->psTrailDecay)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psBright, sizeof(g_psBright), nullptr, &mGfx->psBright)) ||
         FAILED(mGfx->device->CreatePixelShader(g_psBlur, sizeof(g_psBlur), nullptr, &mGfx->psBlur)) ||
@@ -485,6 +503,16 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
         return false;
     }
 
+    D3D11_BUFFER_DESC xmDesc = cDesc;
+    xmDesc.ByteWidth = static_cast<UINT>(ChristmasScene::kMaxEntities * sizeof(ChristmasEntity));
+    xmDesc.StructureByteStride = sizeof(ChristmasEntity);
+    if (FAILED(mGfx->device->CreateBuffer(&xmDesc, nullptr, &mGfx->christmasBuf)) ||
+        FAILED(mGfx->device->CreateShaderResourceView(mGfx->christmasBuf, nullptr, &mGfx->christmasSrv))) {
+        outError = "Failed to allocate DX11 Christmas StructuredBuffer.";
+        Shutdown();
+        return false;
+    }
+
     D3D11_SAMPLER_DESC sd{};
     sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
     sd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -553,9 +581,12 @@ bool EffectsEngine::Init(void* nativeHwnd, int width, int height, bool debugGfx,
     mSnake.Init(mSeed + 77u);
     mAquarium.Init(mSeed + 177u);
     mGarden.Init(NextEntropySeed());
+    mChristmas.Init(NextEntropySeed());
+    mBreakout.Init(NextEntropySeed());
     mAudio.Init(enableLiveAudio);
     MutateParameters();
     SetVSync(mVSync);
+    SetHdrMode(HdrMode::Off);
     return true;
 }
 
@@ -577,6 +608,8 @@ void EffectsEngine::Shutdown() {
     SafeRelease(mGfx->rsCullNone);
     SafeRelease(mGfx->linearClampSamp);
 
+    SafeRelease(mGfx->christmasSrv);
+    SafeRelease(mGfx->christmasBuf);
     SafeRelease(mGfx->gardenSrv);
     SafeRelease(mGfx->gardenBuf);
     SafeRelease(mGfx->aquariumSrv);
@@ -597,6 +630,8 @@ void EffectsEngine::Shutdown() {
     SafeRelease(mGfx->psBlur);
     SafeRelease(mGfx->psBright);
     SafeRelease(mGfx->psTrailDecay);
+    SafeRelease(mGfx->psChristmas);
+    SafeRelease(mGfx->vsChristmas);
     SafeRelease(mGfx->psGarden);
     SafeRelease(mGfx->vsGarden);
     SafeRelease(mGfx->psAquarium);
@@ -606,6 +641,7 @@ void EffectsEngine::Shutdown() {
     SafeRelease(mGfx->psParticle);
     SafeRelease(mGfx->vsParticle);
     SafeRelease(mGfx->csParticle);
+    SafeRelease(mGfx->psChristmasBg);
     SafeRelease(mGfx->psGardenBg);
     SafeRelease(mGfx->psKaleidoscope);
     SafeRelease(mGfx->psEnv);
@@ -658,6 +694,74 @@ void EffectsEngine::SetVSync(bool enabled) {
     mVSync = enabled;
 }
 
+void EffectsEngine::SetHdrMode(HdrMode mode) {
+    mHdrMode = mode;
+    if (!mGfx || !mGfx->swapChain || !mGfx->ctx) {
+        mHdrNativeActive = false;
+        return;
+    }
+
+    // Re-query DXGI Output6 so toggling Windows HDR on/off at runtime is detected live
+    mHdrDisplaySupported = false;
+    mHdrMaxNits = 600.0f;
+    IDXGIOutput* out = nullptr;
+    if (SUCCEEDED(mGfx->swapChain->GetContainingOutput(&out)) && out) {
+        IDXGIOutput6* out6 = nullptr;
+        if (SUCCEEDED(out->QueryInterface(__uuidof(IDXGIOutput6), reinterpret_cast<void**>(&out6))) && out6) {
+            DXGI_OUTPUT_DESC1 desc1{};
+            if (SUCCEEDED(out6->GetDesc1(&desc1))) {
+                mHdrDisplaySupported = (desc1.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
+                if (desc1.MaxLuminance > 100.0f) {
+                    mHdrMaxNits = math3d::clamp(desc1.MaxLuminance, 400.0f, 1200.0f);
+                }
+            }
+            out6->Release();
+        }
+        out->Release();
+    }
+
+    bool wantNative = (mode != HdrMode::Off) && mHdrDisplaySupported && mGfx->flipSwapChain;
+    if (wantNative != mHdrNativeActive) {
+        mGfx->ctx->OMSetRenderTargets(0, nullptr, nullptr);
+        SafeRelease(mGfx->backBufferRtv);
+        UINT flags = mGfx->tearingSupported ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0u;
+        DXGI_FORMAT fmt = wantNative ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM;
+        HRESULT hr = mGfx->swapChain->ResizeBuffers(0, static_cast<UINT>(mWidth), static_cast<UINT>(mHeight), fmt, flags);
+        bool ok = SUCCEEDED(hr);
+        if (ok) {
+            IDXGISwapChain3* sc3 = nullptr;
+            if (SUCCEEDED(mGfx->swapChain->QueryInterface(__uuidof(IDXGISwapChain3), reinterpret_cast<void**>(&sc3))) && sc3) {
+                DXGI_COLOR_SPACE_TYPE cs = wantNative
+                    ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709
+                    : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+                UINT csSupport = 0;
+                if (SUCCEEDED(sc3->CheckColorSpaceSupport(cs, &csSupport)) &&
+                    (csSupport & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) != 0) {
+                    ok = SUCCEEDED(sc3->SetColorSpace1(cs));
+                } else if (wantNative) {
+                    ok = false;
+                }
+                sc3->Release();
+            } else if (wantNative) {
+                ok = false;
+            }
+        }
+        if (ok) {
+            mHdrNativeActive = wantNative;
+        } else {
+            mGfx->swapChain->ResizeBuffers(0, static_cast<UINT>(mWidth), static_cast<UINT>(mHeight),
+                                           DXGI_FORMAT_R8G8B8A8_UNORM, flags);
+            IDXGISwapChain3* sc3 = nullptr;
+            if (SUCCEEDED(mGfx->swapChain->QueryInterface(__uuidof(IDXGISwapChain3), reinterpret_cast<void**>(&sc3))) && sc3) {
+                sc3->SetColorSpace1(DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
+                sc3->Release();
+            }
+            mHdrNativeActive = false;
+        }
+        mGfx->CreateBackBufferRTV();
+    }
+}
+
 void EffectsEngine::Update(float dt) {
     if (!mGfx) return;
     float safeDt = math3d::clamp(dt, 0.0001f, 0.05f);
@@ -699,7 +803,7 @@ void EffectsEngine::Update(float dt) {
         float aspect = static_cast<float>(mWidth) / static_cast<float>(std::max(mHeight, 1));
         math3d::Vec3 rayDir = math3d::normalize(
             camFwd + camRight * (mMouseNormX * aspect * 0.72f) + camUp * (mMouseNormY * 0.72f));
-        float planeDist = (mTheme == 0) ? 10.0f : ((mTheme == 17) ? 20.5f : ((mTheme == 19) ? 12.2f : mCamDist * 0.85f));
+        float planeDist = (mTheme == 0) ? 10.0f : ((mTheme == 17) ? 20.5f : ((mTheme == 19) ? 12.2f : ((mTheme == 20) ? 13.8f : ((mTheme == 21) ? 19.5f : mCamDist * 0.85f))));
         math3d::Vec3 worldPt = camPos + rayDir * planeDist;
         if (mTheme == 0) {
             float camZ = mTime * (9.5f + 3.0f * mParamsA.w);
@@ -738,13 +842,21 @@ void EffectsEngine::Update(float dt) {
         mGarden.Update(safeDt, mTime, palA, palB, palC, palD, mMouseWorld);
     }
     mLastAudio = mAudio.GetFrame(mTime, true);
+    if (mTheme == 20 || (mPrevTheme == 20 && mThemeTransition < 1.0f)) {
+        mChristmas.Update(safeDt, mTime, palA, palB, palC, palD, mMouseWorld, mAudio.IsEnabled() ? mLastAudio.bass : 0.0f);
+    }
+    if (mTheme == 21 || (mPrevTheme == 21 && mThemeTransition < 1.0f)) {
+        mBreakout.Update(safeDt, mTime, palA, palB, palC, palD, mMouseWorld, mAudio.IsEnabled() ? mLastAudio.bass : 0.0f);
+    }
 
     math3d::Vec4 bursts[TetrisScene::kMaxClearBursts];
     if (mTheme == 14) FillFireworksBursts(bursts);
     else if (mTheme == 15) mSnake.GetClearBursts(bursts);
     else if (mTheme == 17) mAquarium.GetBiteBursts(bursts);
-    else if (mTheme == 18 || (mPrevTheme == 18 && mThemeTransition < 1.0f && mTheme != 8 && mTheme != 19)) FillKaleidoscopeBursts(bursts);
+    else if (mTheme == 18 || (mPrevTheme == 18 && mThemeTransition < 1.0f && mTheme != 8 && mTheme != 19 && mTheme != 20 && mTheme != 21)) FillKaleidoscopeBursts(bursts);
     else if (mTheme == 19) mGarden.GetWindBursts(bursts);
+    else if (mTheme == 20) mChristmas.GetSceneBursts(bursts);
+    else if (mTheme == 21) mBreakout.GetExplosionBursts(bursts);
     else mTetris.GetClearBursts(bursts);
 
     ComputeCBData cb{};
@@ -819,15 +931,20 @@ void EffectsEngine::Render() {
         else if (themeId == 17) mAquarium.GetBiteBursts(bursts);
         else if (themeId == 18) FillKaleidoscopeBursts(bursts);
         else if (themeId == 19) mGarden.GetWindBursts(bursts);
+        else if (themeId == 20) mChristmas.GetSceneBursts(bursts);
+        else if (themeId == 21) mBreakout.GetExplosionBursts(bursts);
         else mTetris.GetClearBursts(bursts);
     };
     auto getEnvPsForTheme = [&](int themeId) -> ID3D11PixelShader* {
         if (themeId == 18) return mGfx->psKaleidoscope;
         if (themeId == 19) return mGfx->psGardenBg;
+        if (themeId == 20) return mGfx->psChristmasBg;
         return mGfx->psEnv;
     };
     auto getEnvFlagForTheme = [&](int themeId) -> float {
+        if (themeId == 21) return static_cast<float>(static_cast<int>(mBreakout.GetBackdropStyle()));
         if (themeId == 19) return static_cast<float>(static_cast<int>(mGarden.GetAtmosphere()));
+        if (themeId == 20) return static_cast<float>(static_cast<int>(mChristmas.GetAtmosphere()));
         return mAquarium.IsNightMode() ? 1.0f : 0.0f;
     };
 
@@ -875,8 +992,9 @@ void EffectsEngine::Render() {
         ctx->PSSetShader(getEnvPsForTheme(mTheme), nullptr, 0);
         ctx->Draw(3, 0);
     } else {
-        int baseTheme = (mTheme >= 18) ? mPrevTheme : mTheme;
-        int overlayTheme = (mTheme >= 18) ? mTheme : mPrevTheme;
+        auto isDedicatedBg = [](int tid) { return tid == 18 || tid == 19 || tid == 20; };
+        int baseTheme = isDedicatedBg(mTheme) ? mPrevTheme : mTheme;
+        int overlayTheme = isDedicatedBg(mTheme) ? mTheme : mPrevTheme;
         fillBurstsForTheme(baseTheme);
         applyBursts();
         envCb.uEnvFlag = getEnvFlagForTheme(baseTheme);
@@ -896,10 +1014,11 @@ void EffectsEngine::Render() {
         ctx->OMSetBlendState(mGfx->bsOpaque, blendZero, 0xffffffff);
     }
 
-    // 1.5 Hyper Tetris AI (Theme 8) & 3D AI Snake Battle (Theme 15) Cubes
-    bool drawTetris = (mTheme == 8 || (mPrevTheme == 8 && mThemeTransition < 1.0f));
-    bool drawSnake  = (mTheme == 15 || (mPrevTheme == 15 && mThemeTransition < 1.0f));
-    if (drawTetris || drawSnake) {
+    // 1.5 Hyper Tetris AI (Theme 8), 3D AI Snake Battle (Theme 15) & 3D Hyper Breakout (Theme 21) Cubes
+    bool drawTetris   = (mTheme == 8  || (mPrevTheme == 8  && mThemeTransition < 1.0f));
+    bool drawSnake    = (mTheme == 15 || (mPrevTheme == 15 && mThemeTransition < 1.0f));
+    bool drawBreakout = (mTheme == 21 || (mPrevTheme == 21 && mThemeTransition < 1.0f));
+    if (drawTetris || drawSnake || drawBreakout) {
         ctx->ClearDepthStencilView(mGfx->depthDsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
         ctx->OMSetRenderTargets(1, &mGfx->rtScene.rtv, mGfx->depthDsv);
 
@@ -915,28 +1034,34 @@ void EffectsEngine::Render() {
         ctx->PSSetShader(mGfx->psCube, nullptr, 0);
         ctx->PSSetConstantBuffers(0, 1, &mGfx->cbCube);
 
-        const auto& opaque = (mTheme == 15 || (!drawTetris && drawSnake)) ? mSnake.GetOpaqueCubes() : mTetris.GetOpaqueCubes();
+        const auto& opaque = (mTheme == 21 || (!drawTetris && !drawSnake && drawBreakout))
+                           ? mBreakout.GetOpaqueCubes()
+                           : ((mTheme == 15 || (!drawTetris && drawSnake)) ? mSnake.GetOpaqueCubes() : mTetris.GetOpaqueCubes());
         if (!opaque.empty()) {
+            size_t count = std::min<size_t>(opaque.size(), TetrisScene::kMaxCubes);
             D3D11_MAPPED_SUBRESOURCE mapped{};
             if (SUCCEEDED(ctx->Map(mGfx->cubeBuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-                std::memcpy(mapped.pData, opaque.data(), opaque.size() * sizeof(TetrisCubeInstance));
+                std::memcpy(mapped.pData, opaque.data(), count * sizeof(TetrisCubeInstance));
                 ctx->Unmap(mGfx->cubeBuf, 0);
             }
             ctx->OMSetDepthStencilState(mGfx->dsLessWrite, 0);
             ctx->OMSetBlendState(mGfx->bsOpaque, blendZero, 0xffffffff);
-            ctx->Draw(static_cast<UINT>(opaque.size() * 36u), 0);
+            ctx->Draw(static_cast<UINT>(count * 36u), 0);
         }
 
-        const auto& addCubes = (mTheme == 15 || (!drawTetris && drawSnake)) ? mSnake.GetAdditiveCubes() : mTetris.GetAdditiveCubes();
+        const auto& addCubes = (mTheme == 21 || (!drawTetris && !drawSnake && drawBreakout))
+                             ? mBreakout.GetAdditiveCubes()
+                             : ((mTheme == 15 || (!drawTetris && drawSnake)) ? mSnake.GetAdditiveCubes() : mTetris.GetAdditiveCubes());
         if (!addCubes.empty()) {
+            size_t count = std::min<size_t>(addCubes.size(), TetrisScene::kMaxCubes);
             D3D11_MAPPED_SUBRESOURCE mapped{};
             if (SUCCEEDED(ctx->Map(mGfx->cubeBuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-                std::memcpy(mapped.pData, addCubes.data(), addCubes.size() * sizeof(TetrisCubeInstance));
+                std::memcpy(mapped.pData, addCubes.data(), count * sizeof(TetrisCubeInstance));
                 ctx->Unmap(mGfx->cubeBuf, 0);
             }
             ctx->OMSetDepthStencilState(mGfx->dsLessReadOnly, 0);
             ctx->OMSetBlendState(mGfx->bsAlphaAdd, blendZero, 0xffffffff);
-            ctx->Draw(static_cast<UINT>(addCubes.size() * 36u), 0);
+            ctx->Draw(static_cast<UINT>(count * 36u), 0);
         }
 
         ctx->OMSetDepthStencilState(mGfx->dsDisabled, 0);
@@ -946,7 +1071,7 @@ void EffectsEngine::Render() {
     // 1.6 Cyber Neon Aquarium (Theme 18) 3D Marine Creatures
     bool drawAquarium = (mTheme == 17 || (mPrevTheme == 17 && mThemeTransition < 1.0f));
     if (drawAquarium) {
-        if (!(drawTetris || drawSnake)) {
+        if (!(drawTetris || drawSnake || drawBreakout)) {
             ctx->ClearDepthStencilView(mGfx->depthDsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
         }
         ctx->OMSetRenderTargets(1, &mGfx->rtScene.rtv, mGfx->depthDsv);
@@ -996,7 +1121,7 @@ void EffectsEngine::Render() {
     // 1.7 Blooming Garden (Theme 20) 3D Flowers, Butterflies, Bees, Petals & Leaves
     bool drawGarden = (mTheme == 19 || (mPrevTheme == 19 && mThemeTransition < 1.0f));
     if (drawGarden) {
-        if (!(drawTetris || drawSnake || drawAquarium)) {
+        if (!(drawTetris || drawSnake || drawBreakout || drawAquarium)) {
             ctx->ClearDepthStencilView(mGfx->depthDsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
         }
         ctx->OMSetRenderTargets(1, &mGfx->rtScene.rtv, mGfx->depthDsv);
@@ -1037,6 +1162,60 @@ void EffectsEngine::Render() {
             ctx->OMSetDepthStencilState(mGfx->dsLessReadOnly, 0);
             ctx->OMSetBlendState(mGfx->bsAlphaAdd, blendZero, 0xffffffff);
             ctx->Draw(static_cast<UINT>(count * 108u), 0);
+        }
+
+        ctx->OMSetDepthStencilState(mGfx->dsDisabled, 0);
+        ctx->VSSetShaderResources(0, 4, nullSrvs);
+    }
+
+    // 1.8 Merry Max Christmas Night (Theme 21)
+    bool drawChristmas = (mTheme == 20 || (mPrevTheme == 20 && mThemeTransition < 1.0f));
+    if (drawChristmas) {
+        if (!(drawTetris || drawSnake || drawBreakout || drawAquarium || drawGarden)) {
+            ctx->ClearDepthStencilView(mGfx->depthDsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
+        }
+        ctx->OMSetRenderTargets(1, &mGfx->rtScene.rtv, mGfx->depthDsv);
+
+        CubeCBData xmCb{};
+        std::memcpy(xmCb.uViewProj, viewProj.m, sizeof(xmCb.uViewProj));
+        xmCb.uCamPos[0] = camPos.x; xmCb.uCamPos[1] = camPos.y; xmCb.uCamPos[2] = camPos.z;
+        xmCb.uTime = mTime;
+        UpdateConstantBuffer(ctx, mGfx->cbCube, xmCb);
+
+        ctx->VSSetShader(mGfx->vsChristmas, nullptr, 0);
+        ctx->VSSetConstantBuffers(0, 1, &mGfx->cbCube);
+        ctx->VSSetShaderResources(0, 1, &mGfx->christmasSrv);
+        ctx->PSSetShader(mGfx->psChristmas, nullptr, 0);
+        ctx->PSSetConstantBuffers(0, 1, &mGfx->cbCube);
+
+        const auto& opaqueXm = mChristmas.GetOpaqueEntities();
+        if (!opaqueXm.empty()) {
+            size_t count = std::min<size_t>(opaqueXm.size(), ChristmasScene::kMaxEntities);
+            xmCb.uVertStride = 144u;
+            UpdateConstantBuffer(ctx, mGfx->cbCube, xmCb);
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (SUCCEEDED(ctx->Map(mGfx->christmasBuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+                std::memcpy(mapped.pData, opaqueXm.data(), count * sizeof(ChristmasEntity));
+                ctx->Unmap(mGfx->christmasBuf, 0);
+            }
+            ctx->OMSetDepthStencilState(mGfx->dsLessWrite, 0);
+            ctx->OMSetBlendState(mGfx->bsOpaque, blendZero, 0xffffffff);
+            ctx->Draw(static_cast<UINT>(count * 144u), 0);
+        }
+
+        const auto& addXm = mChristmas.GetAdditiveEntities();
+        if (!addXm.empty()) {
+            size_t count = std::min<size_t>(addXm.size(), ChristmasScene::kMaxEntities);
+            xmCb.uVertStride = 12u;
+            UpdateConstantBuffer(ctx, mGfx->cbCube, xmCb);
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (SUCCEEDED(ctx->Map(mGfx->christmasBuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+                std::memcpy(mapped.pData, addXm.data(), count * sizeof(ChristmasEntity));
+                ctx->Unmap(mGfx->christmasBuf, 0);
+            }
+            ctx->OMSetDepthStencilState(mGfx->dsLessReadOnly, 0);
+            ctx->OMSetBlendState(mGfx->bsAlphaAdd, blendZero, 0xffffffff);
+            ctx->Draw(static_cast<UINT>(count * 12u), 0);
         }
 
         ctx->OMSetDepthStencilState(mGfx->dsDisabled, 0);
@@ -1133,8 +1312,10 @@ void EffectsEngine::Render() {
                      : ((mTheme == 17) ? mAquarium.GetBloomPulse() * 0.28f
                      : ((mTheme == 18) ? GetKaleidoscopeBloomBurst() * 0.24f
                      : ((mTheme == 19) ? mGarden.GetBloomPulse() * 0.22f
-                     : (mAudio.IsEnabled() ? mLastAudio.bass * 0.14f : 0.0f))))));
-    float ca = (mTheme == 0 ? 0.018f : 0.008f) + (1.0f - mThemeTransition) * 0.025f
+                     : ((mTheme == 20) ? mChristmas.GetBloomPulse() * 0.25f
+                     : ((mTheme == 21) ? mBreakout.GetBloomPulse() * 0.22f
+                     : (mAudio.IsEnabled() ? mLastAudio.bass * 0.14f : 0.0f))))))));
+    float ca = (mTheme == 0 ? 0.018f : ((mTheme == 21) ? 0.004f : 0.008f)) + (1.0f - mThemeTransition) * 0.025f
              + ((mTheme == 8) ? mTetris.GetCameraShake() * 0.035f : 0.0f)
              + ((mTheme == 15) ? mSnake.GetCameraShake() * 0.035f : 0.0f)
              + ((mTheme == 9) ? 0.008f * pulse : 0.0f)
@@ -1142,6 +1323,11 @@ void EffectsEngine::Render() {
 
     postCb.uPostA[0] = kBloomStrengths[mBloomLevel] + extraBloom;
     postCb.uPostA[1] = ca;
+    float peakScale = math3d::clamp(mHdrMaxNits / 80.0f, 5.0f, 15.0f) * ((mHdrMode == HdrMode::Hyper) ? 1.0f : 0.85f);
+    postCb.uPostB[0] = static_cast<float>(static_cast<int>(mHdrMode));
+    postCb.uPostB[1] = mHdrNativeActive ? 1.0f : 0.0f;
+    postCb.uPostB[2] = mHdrNativeActive ? peakScale : 1.0f;
+    postCb.uPostB[3] = mHdrNativeActive ? 2.5f : 1.0f;
     UpdateConstantBuffer(ctx, mGfx->cbPost, postCb);
 
     ID3D11ShaderResourceView* compSrvs[4] = {
@@ -1188,9 +1374,11 @@ void EffectsEngine::Render() {
         info.snakeColorMode = mSnake.GetColorModeName();
         info.isAquarium = (mTheme == 17);
         info.aqFishCount = mAquarium.GetFishCount();
+        info.aqKelpCount = mAquarium.GetKelpCount();
         info.aqPredatorCount = mAquarium.GetPredatorCount();
         info.aqJellyCount = mAquarium.GetJellyCount();
         info.aqEatenCount = mAquarium.GetEatenCount();
+        info.aqTankName = mAquarium.GetTankSizeName();
         info.aqColorMode = mAquarium.GetColorModeName();
         info.aqNightMode = mAquarium.IsNightMode();
         info.isKaleidoscope = (mTheme == 18);
@@ -1204,18 +1392,35 @@ void EffectsEngine::Render() {
         info.gardenBees = mGarden.GetBeeCount();
         info.gardenAtmoName = mGarden.GetAtmosphereName();
         info.gardenWindName = mGarden.GetWindLevelName();
+        info.isChristmas = (mTheme == 20);
+        info.xmasTrees = mChristmas.GetTreeCount();
+        info.xmasCabins = mChristmas.GetCabinCount();
+        info.xmasAnimals = mChristmas.GetAnimalCount();
+        info.xmasAtmoName = mChristmas.GetAtmosphereName();
+        info.xmasSnowName = mChristmas.GetSnowLevelName();
+        info.isBreakout = (mTheme == 21);
+        info.breakoutBalls = mBreakout.GetActiveBallCount();
+        info.breakoutBricks = mBreakout.GetRemainingBrickCount();
+        info.breakoutStage = mBreakout.GetStageNumber();
+        info.breakoutScore = mBreakout.GetScore();
+        info.breakoutColorMode = mBreakout.GetColorModeName();
+        info.breakoutPaceName = mBreakout.GetPaceName();
+        info.breakoutDensityName = mBreakout.GetDensityName();
+        info.breakoutBuffText = mBreakout.GetActiveBuffSummary();
+        info.breakoutEndlessDrop = mBreakout.IsEndlessDrop();
         info.audioReactive = mAudio.IsEnabled();
         info.audioLive = mLastAudio.liveDetected;
         info.backendName = "DX11";
         info.renderScalePct = GetEffectiveRenderScalePct();
         info.perfProfile = GetPerfProfileName();
         info.camAutoName = GetCameraAutoModeName();
+        info.hdrModeName = GetHdrModeName();
 
         math3d::Vec3 acc = math3d::evalPalette4(mTime * 0.12f, palA, palB, palC, palD);
         float accR = math3d::clamp(acc.x, 0.35f, 1.0f);
         float accG = math3d::clamp(acc.y, 0.35f, 1.0f);
         float accB = math3d::clamp(acc.z, 0.45f, 1.0f);
-        mGfx->hud.Render(ctx, mWidth, mHeight, info, accR, accG, accB);
+        mGfx->hud.Render(ctx, mWidth, mHeight, info, accR, accG, accB, mHdrNativeActive ? 2.5f : 0.0f);
     }
 }
 
@@ -1226,9 +1431,11 @@ bool EffectsEngine::RunSmokeTest(int& outErrorCount) {
     bool prevAutoTheme = mAutoSwitchTheme;
     bool prevAutoPal = mAutoCyclePalette;
     bool prevHud = mShowHud;
+    HdrMode prevHdr = mHdrMode;
     mAutoSwitchTheme = false;
     mAutoCyclePalette = false;
     mShowHud = false;
+    SetHdrMode(HdrMode::Off);
 
     D3D11_TEXTURE2D_DESC stDesc{};
     stDesc.Width = static_cast<UINT>(mWidth);
@@ -1270,7 +1477,7 @@ bool EffectsEngine::RunSmokeTest(int& outErrorCount) {
 
         SetTheme(t);
         mThemeTransition = 1.0f;
-        int frames = (t == 8 || t == 15 || t == 17 || t == 18 || t == 19) ? 10 : 8;
+        int frames = (t == 8 || t == 15 || t == 17 || t == 18 || t == 19 || t == 20) ? 10 : 8;
         waitGpu();
         QueryPerformanceCounter(&tStart);
         for (int frame = 0; frame < frames; ++frame) {
@@ -1279,6 +1486,7 @@ bool EffectsEngine::RunSmokeTest(int& outErrorCount) {
             if (t == 17 && frame == 4) TriggerAquariumFeed();
             if (t == 18 && frame == 4) TriggerKaleidoscopeMorph();
             if (t == 19 && frame == 4) TriggerGardenGust();
+            if (t == 20 && frame == 4) TriggerChristmasSpectacle();
             Update(0.016f);
             Render();
         }
@@ -1333,6 +1541,16 @@ bool EffectsEngine::RunSmokeTest(int& outErrorCount) {
     double overallMs = totalMs / static_cast<double>(kThemeCount);
     std::printf("[SmokeTest][DX11] Overall Avg Frame Time: %.2f ms (~%.0f FPS at %dx%d, scale %d%%)\n",
                 overallMs, 1000.0 / std::max(overallMs, 0.01), mWidth, mHeight, GetEffectiveRenderScalePct());
+
+    // Quick HDR mode toggle verification
+    SetHdrMode(HdrMode::Vivid);
+    Update(0.016f);
+    Render();
+    SetHdrMode(HdrMode::Hyper);
+    Update(0.016f);
+    Render();
+    SetHdrMode(prevHdr);
+    if (FAILED(mGfx->device->GetDeviceRemovedReason())) ++outErrorCount;
 
     SafeRelease(gpuSync);
     SafeRelease(staging);

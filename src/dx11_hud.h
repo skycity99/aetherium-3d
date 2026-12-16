@@ -9,7 +9,7 @@ public:
     bool Init(ID3D11Device* device, std::string& outError);
     void Shutdown();
     void Render(ID3D11DeviceContext* ctx, int width, int height, const HudInfo& info,
-                float accentR, float accentG, float accentB);
+                float accentR, float accentG, float accentB, float hdrLinearScale = 0.0f);
 
 private:
     struct Vertex {

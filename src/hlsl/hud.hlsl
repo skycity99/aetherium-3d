@@ -1,6 +1,7 @@
 cbuffer HudCB : register(b0) {
     float2 uResolution;
-    float2 _pad;
+    float uHdrLinearScale;
+    float _pad;
 };
 
 Texture2D uFontTex : register(t0);
@@ -29,10 +30,14 @@ PSIn VSMain(VSIn i) {
 }
 
 float4 PSMain(PSIn i) : SV_Target {
-    if (i.uv.x < 0.0) {
-        return i.color;
+    float4 c = i.color;
+    if (i.uv.x >= 0.0) {
+        float cov = uFontTex.Sample(uSamp, i.uv).r;
+        if (cov < 0.1) discard;
+        c.a *= cov;
     }
-    float cov = uFontTex.Sample(uSamp, i.uv).r;
-    if (cov < 0.1) discard;
-    return float4(i.color.rgb, i.color.a * cov);
+    if (uHdrLinearScale > 0.01) {
+        c.rgb = pow(max(c.rgb, float3(0.0, 0.0, 0.0)), float3(2.2, 2.2, 2.2)) * uHdrLinearScale;
+    }
+    return c;
 }

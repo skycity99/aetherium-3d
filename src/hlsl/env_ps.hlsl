@@ -737,7 +737,7 @@ float3 renderAquariumBackdrop(float3 ro, float3 rd, float t) {
         float3 col = float3(0.002, 0.003, 0.008);
         if (rd.y < -0.02) {
             float tBot = (-8.35 - ro.y) / rd.y;
-            if (tBot > 0.0 && tBot < 110.0) {
+            if (tBot > 0.0 && tBot < 240.0) {
                 float3 bp = ro + rd * tBot;
                 float dune = 0.45 * sin(bp.x * 0.22 + bp.z * 0.15) + 0.25 * cos(bp.z * 0.34 - bp.x * 0.11);
                 float n1 = fastNoise3(float3(bp.xz * 0.42 + float2(t * 0.22, -t * 0.15), t * 0.32));
@@ -745,7 +745,7 @@ float3 renderAquariumBackdrop(float3 ro, float3 rd, float t) {
                 float causticNet = exp(-abs(n1 + n2 * 0.55) * 11.5);
                 float3 sandDark = float3(0.004, 0.006, 0.012) * (0.7 + 0.3 * dune);
                 float3 caustWisp = float3(0.01, 0.14, 0.20) * causticNet * 0.22;
-                float fade = exp(-tBot * 0.024);
+                float fade = exp(-tBot * 0.011);
                 col = lerp(col, (sandDark + caustWisp) * fade, 0.85 * fade);
             }
         }
@@ -771,18 +771,18 @@ float3 renderAquariumBackdrop(float3 ro, float3 rd, float t) {
     }
 
     if (rd.y > 0.05) {
-        float tSurf = (9.2 - ro.y) / rd.y;
-        if (tSurf > 0.0 && tSurf < 95.0) {
+        float tSurf = (13.8 - ro.y) / rd.y;
+        if (tSurf > 0.0 && tSurf < 220.0) {
             float3 sp = ro + rd * tSurf;
             float n = fbm3(float3(sp.xz * 0.28, t * 0.55));
             float caust = pow(clamp(1.0 - abs(n) * 3.8, 0.0, 1.0), 3.0);
-            col += float3(0.18, 0.95, 1.25) * caust * 0.42 * exp(-tSurf * 0.018);
+            col += float3(0.18, 0.95, 1.25) * caust * 0.42 * exp(-tSurf * 0.010);
         }
     }
 
     if (rd.y < -0.02) {
         float tBot = (-8.35 - ro.y) / rd.y;
-        if (tBot > 0.0 && tBot < 110.0) {
+        if (tBot > 0.0 && tBot < 240.0) {
             float3 bp = ro + rd * tBot;
             float dune = 0.45 * sin(bp.x * 0.22 + bp.z * 0.15) + 0.25 * cos(bp.z * 0.34 - bp.x * 0.11);
             float n1 = fastNoise3(float3(bp.xz * 0.42 + float2(t * 0.22, -t * 0.15), t * 0.32));
@@ -790,10 +790,62 @@ float3 renderAquariumBackdrop(float3 ro, float3 rd, float t) {
             float causticNet = exp(-abs(n1 + n2 * 0.55) * 9.5);
             float3 sandBase = float3(0.02, 0.12, 0.32) * (0.7 + 0.3 * dune);
             float3 caustCol = float3(0.06, 1.05, 1.28) * causticNet * 0.95;
-            float fade = exp(-tBot * 0.022);
+            float fade = exp(-tBot * 0.010);
             col = lerp(col, col * 0.35 + (sandBase + caustCol) * fade, 0.85 * fade);
         }
     }
+    return col;
+}
+
+float3 renderBreakoutBackdrop(float3 ro, float3 rd, float t) {
+    float3 col = float3(0.002, 0.003, 0.008);
+
+    if (uEnvFlag < 0.5 || uEnvFlag > 1.5) {
+        if (abs(rd.y) > 0.015) {
+            float planeY = (rd.y < 0.0) ? -11.2 : 11.2;
+            float tPl = (planeY - ro.y) / rd.y;
+            if (tPl > 0.0 && tPl < 150.0) {
+                float3 gp = ro + rd * tPl;
+                float2 g = abs(frac(gp.xz * float2(0.28, 0.22) + float2(0.0, t * 0.22)) - 0.5);
+                float lineVal = exp(-min(g.x, g.y) * 32.0);
+                float fade = exp(-tPl * 0.024);
+                float3 gridCol = (uEnvFlag > 1.5)
+                               ? float3(0.45, 0.06, 0.34)
+                               : float3(0.05, 0.32, 0.54);
+                col += gridCol * lineVal * 0.28 * fade;
+            }
+        }
+    }
+
+    if (abs(rd.z) > 0.04) {
+        float tBack = (-2.2 - ro.z) / rd.z;
+        if (tBack > 0.5 && tBack < 120.0) {
+            float3 bp = ro + rd * tBack;
+
+            float dLaser = abs(bp.y + 9.45);
+            float core = exp(-dLaser * 14.0);
+            float halo = exp(-dLaser * 2.8);
+            float beamPulse = 1.0 + uPulse * 0.10 + uAudio.x * 0.20;
+            float3 baseHalo = (uEnvFlag > 1.5) ? float3(0.75, 0.08, 0.55) : float3(0.06, 0.58, 0.92);
+            float3 baseCore = (uEnvFlag > 1.5) ? float3(1.25, 0.55, 1.05) : float3(0.45, 1.15, 1.35);
+            float beamScale = (uEnvFlag > 0.5 && uEnvFlag < 1.5) ? 0.45 : 0.72;
+            col += (baseHalo * halo * 0.32 + baseCore * core * 0.75) * beamPulse * beamScale * exp(-tBack * 0.008);
+
+            for (int i = 0; i < 4; ++i) {
+                float4 b = uClearBursts[i];
+                if (b.z < 1.10 && b.w > 0.05) {
+                    float dImpact = length(bp.xy - b.xy);
+                    float ringR = 0.5 + b.z * 9.5;
+                    float ring = exp(-abs(dImpact - ringR) * 4.5) * exp(-b.z * 2.8);
+                    float3 bCol = evalPalette(float(i) * 0.25 + t * 0.10,
+                                              float3(0.04, 0.96, 1.18), float3(0.10, 1.12, 0.48),
+                                              float3(1.18, 0.88, 0.06), float3(1.18, 0.44, 0.08));
+                    col += bCol * ring * b.w * 0.34;
+                }
+            }
+        }
+    }
+
     return col;
 }
 
@@ -815,6 +867,7 @@ float3 renderTheme(int themeId, float3 ro, float3 rd, float t) {
     if (themeId == 14) return renderFireworksBackdrop(ro, rd, t);
     if (themeId == 15) return renderSnakeBackdrop(ro, rd, t);
     if (themeId == 16) return renderBlackHoleBackdrop(ro, rd, t);
+    if (themeId == 21) return renderBreakoutBackdrop(ro, rd, t);
     return renderAquariumBackdrop(ro, rd, t);
 }
 

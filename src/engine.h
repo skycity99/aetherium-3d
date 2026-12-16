@@ -2,6 +2,8 @@
 
 #include "audio_reactive.h"
 #include "aquarium_scene.h"
+#include "breakout_scene.h"
+#include "christmas_scene.h"
 #include "garden_scene.h"
 #include "hud.h"
 #include "math3d.h"
@@ -22,6 +24,12 @@ enum class PerfProfile {
     Eco = 0,
     Balanced = 1,
     Ultra = 2
+};
+
+enum class HdrMode : int {
+    Off = 0,
+    Vivid = 1,
+    Hyper = 2
 };
 
 enum class CameraAutoMode : int {
@@ -136,7 +144,7 @@ struct FireworksState {
 
 class EffectsEngine {
 public:
-    static constexpr int kThemeCount = 20;
+    static constexpr int kThemeCount = 22;
     static constexpr int kPaletteCount = 8;
     static constexpr uint32_t kMinParticles = 30000;
     static constexpr uint32_t kMaxParticles = 300000;
@@ -182,6 +190,15 @@ public:
     int GetRenderScaleMode() const { return mRenderScaleMode; }
     int GetEffectiveRenderScalePct() const;
 
+    // HDR Display & High-Contrast Mode
+    void SetHdrMode(HdrMode mode);
+    void CycleHdrMode();
+    HdrMode GetHdrMode() const { return mHdrMode; }
+    bool IsHdrDisplaySupported() const { return mHdrDisplaySupported; }
+    bool IsNativeHdrActive() const { return mHdrNativeActive; }
+    float GetHdrDisplayMaxNits() const { return mHdrMaxNits; }
+    const char* GetHdrModeName() const;
+
     // Tetris & Snake AI Settings
     void SetTetrisConcurrentPieces(int count) { mTetris.SetConcurrentPieces(count); }
     int GetTetrisConcurrentPieces() const { return mTetris.GetConcurrentPieces(); }
@@ -200,6 +217,12 @@ public:
     // Cyber Neon Aquarium Settings
     void SetAquariumDensity(AquariumDensity d) { mAquarium.SetDensity(d); }
     AquariumDensity GetAquariumDensity() const { return mAquarium.GetDensity(); }
+    void SetAquariumTankSize(AquariumTankSize s) { mAquarium.SetTankSize(s); }
+    AquariumTankSize GetAquariumTankSize() const { return mAquarium.GetTankSize(); }
+    void SetAquariumKelpLevel(AquariumKelpLevel k) { mAquarium.SetKelpLevel(k); }
+    AquariumKelpLevel GetAquariumKelpLevel() const { return mAquarium.GetKelpLevel(); }
+    void SetAquariumSwimPace(AquariumSwimPace p) { mAquarium.SetSwimPace(p); }
+    AquariumSwimPace GetAquariumSwimPace() const { return mAquarium.GetSwimPace(); }
     void SetAquariumPredatorCount(int count) { mAquarium.SetPredatorCount(count); }
     int GetAquariumPredatorCount() const { return mAquarium.GetPredatorCount(); }
     void ToggleAquariumPredation() { mAquarium.TogglePredation(); }
@@ -255,6 +278,46 @@ public:
     void SetGardenColorMode(TetrisColorMode m) { mGarden.SetColorMode(m); }
     TetrisColorMode GetGardenColorMode() const { return mGarden.GetColorMode(); }
     void TriggerGardenGust() { mGarden.TriggerWindGustBloom(); }
+
+    // Merry Max Christmas Night Settings (Theme 21)
+    void SetChristmasAtmosphere(ChristmasAtmosphere a) { mChristmas.SetAtmosphere(a); }
+    ChristmasAtmosphere GetChristmasAtmosphere() const { return mChristmas.GetAtmosphere(); }
+    void SetChristmasSnowLevel(ChristmasSnowLevel s) { mChristmas.SetSnowLevel(s); }
+    ChristmasSnowLevel GetChristmasSnowLevel() const { return mChristmas.GetSnowLevel(); }
+    void SetChristmasDensity(ChristmasDensity d) { mChristmas.SetDensity(d); }
+    ChristmasDensity GetChristmasDensity() const { return mChristmas.GetDensity(); }
+    void SetChristmasLightMode(ChristmasLightMode m) { mChristmas.SetLightMode(m); }
+    ChristmasLightMode GetChristmasLightMode() const { return mChristmas.GetLightMode(); }
+    void SetChristmasWildlife(ChristmasWildlifeLevel w) { mChristmas.SetWildlifeLevel(w); }
+    ChristmasWildlifeLevel GetChristmasWildlife() const { return mChristmas.GetWildlifeLevel(); }
+    void TriggerChristmasSpectacle() { mChristmas.TriggerMagicSpectacle(); }
+    void RandomizeChristmasVillage() { mChristmas.RandomizeVillageLayout(NextEntropySeed()); }
+
+    // 3D Hyper Breakout Settings (Theme 22)
+    void SetBreakoutBallCount(int count) { mBreakout.SetBaseBallCount(count); }
+    int GetBreakoutBallCount() const { return mBreakout.GetBaseBallCount(); }
+    void SetBreakoutPace(BreakoutPace pace) { mBreakout.SetPace(pace); }
+    BreakoutPace GetBreakoutPace() const { return mBreakout.GetPace(); }
+    void SetBreakoutDensity(BreakoutDensity d) { mBreakout.SetDensity(d); }
+    BreakoutDensity GetBreakoutDensity() const { return mBreakout.GetDensity(); }
+    void SetBreakoutEndlessDrop(bool enabled) { mBreakout.SetEndlessDrop(enabled); }
+    bool IsBreakoutEndlessDrop() const { return mBreakout.IsEndlessDrop(); }
+    void SetBreakoutShakeMode(BreakoutShakeMode m) { mBreakout.SetShakeMode(m); }
+    BreakoutShakeMode GetBreakoutShakeMode() const { return mBreakout.GetShakeMode(); }
+    void SetBreakoutFxLevel(BreakoutFxLevel lvl) { mBreakout.SetFxLevel(lvl); }
+    BreakoutFxLevel GetBreakoutFxLevel() const { return mBreakout.GetFxLevel(); }
+    void SetBreakoutBackdropStyle(BreakoutBackdropStyle s) { mBreakout.SetBackdropStyle(s); }
+    BreakoutBackdropStyle GetBreakoutBackdropStyle() const { return mBreakout.GetBackdropStyle(); }
+    void SetBreakoutTrailStyle(BreakoutTrailStyle s) { mBreakout.SetTrailStyle(s); }
+    BreakoutTrailStyle GetBreakoutTrailStyle() const { return mBreakout.GetTrailStyle(); }
+    void SetBreakoutPowerUpRate(BreakoutPowerUpRate r) { mBreakout.SetPowerUpRate(r); }
+    BreakoutPowerUpRate GetBreakoutPowerUpRate() const { return mBreakout.GetPowerUpRate(); }
+    void SetBreakoutLaserRate(BreakoutLaserRate r) { mBreakout.SetLaserRate(r); }
+    BreakoutLaserRate GetBreakoutLaserRate() const { return mBreakout.GetLaserRate(); }
+    void SetBreakoutColorMode(TetrisColorMode mode) { mBreakout.SetColorMode(mode); }
+    TetrisColorMode GetBreakoutColorMode() const { return mBreakout.GetColorMode(); }
+    void TriggerBreakoutFrenzy() { mBreakout.TriggerFrenzy(); }
+    void NextBreakoutStage() { mBreakout.NextStage(NextEntropySeed()); }
 
     // Audio Reactive (WASAPI Loopback)
     void ToggleAudioReactive() { mAudio.SetEnabled(!mAudio.IsEnabled()); }
@@ -321,6 +384,8 @@ private:
     SnakeScene mSnake;
     AquariumScene mAquarium;
     GardenScene mGarden;
+    ChristmasScene mChristmas;
+    BreakoutScene mBreakout;
     KaleidoscopeState mKaleido;
     FireworksState mFireworks;
     AudioReactive mAudio;
@@ -338,6 +403,11 @@ private:
     PerfProfile mPerfProfile = PerfProfile::Balanced;
     int mRenderScaleMode = 0; // 0 = Auto (67% fullscreen, 75% windowed)
     uint32_t mParticleCount = 80000;
+
+    HdrMode mHdrMode = HdrMode::Off;
+    bool mHdrDisplaySupported = false;
+    bool mHdrNativeActive = false;
+    float mHdrMaxNits = 600.0f;
 
     bool mAutoSwitchTheme = true;
     bool mAutoCyclePalette = true;
